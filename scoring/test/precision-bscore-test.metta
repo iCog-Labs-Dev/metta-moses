@@ -145,11 +145,15 @@
 
 ;; Test countTable with fractional weights
 !(assertEqual
-    (countTable 0 ((True True) (False False)) (True False) (0.5 1.5) ())
+    (countTable ((True) (False)) (True) (0.5) ())
     (cons ((True False) (0.5 0)) ()))
 
 !(assertEqual
-    (countTable 1 ((True True) (False False)) (True False) (0.5 1.5) (cons ((True False) (0.5 0)) ()))
+    (countTable ((True) (False)) (False) (1.5) (cons ((True False) (0.5 0)) ()))
+    (cons ((True False) (0.5 1.5)) ()))
+
+!(assertEqual
+    (countTable ((True True) (False False)) (True False) (0.5 1.5) ())
     (cons ((True False) (0.5 1.5)) ()))
 
 ;; Test unweighted cTable on (mkITable ...) (1-arg overload)

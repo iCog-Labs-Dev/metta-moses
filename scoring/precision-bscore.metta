@@ -7,38 +7,44 @@
 ;; data tables, but that is not implemented here.
 
 
-;; CountTable: It counts True Positives (pos) and False Positives (neg) for each unique input pattern
+;; CountTable: Counts positive (pos) and negative (neg) pattern weights across
+;; column-major lists in one linear pass via car-atom / cdr-atom.
 ;; 
 ;; Input:
-;;   $rowIndex: Current row index (0 .. rowCount-1)
 ;;   $inputCols: List of input feature columns
 ;;   $targetCol: Target column
-;;   $acc: Accumulator Map storing results from previous rows
+;;   $weights: Optional weight column, or () for unit weights
+;;   $acc: Accumulator Map storing results from processed rows
 ;; 
 ;; Output:
 ;;   Map from input pattern -> (pos_count neg_count)
 ;;   Example: (cons ((False False) (2 2)) (cons ((True False) (0 3)) (cons ((False True) (3 0)) ())))
-; (: countTable (-> Number (List (List $a)) (List $a) (Map $k $v) (Map Expression (Number Number))))
-(= (countTable $rowIndex $inputCols $targetCol $acc)
-   (countTable $rowIndex $inputCols $targetCol () $acc))
+; (: countTable (-> (List (List $a)) (List $a) (Map $k $v) (Map Expression (Number Number))))
+(= (countTable $inputCols $targetCol $acc)
+   (countTable $inputCols $targetCol () $acc))
 
-(= (countTable $rowIndex $inputCols $targetCol $weights $acc)
-   (let* (
-         ($inputPattern (map-atom $inputCols $col (index-atom $col $rowIndex)))
-         ($targetVal (index-atom $targetCol $rowIndex))
-         ($w (if (== $weights ()) 1 (index-atom $weights $rowIndex)))
+(= (countTable $inputCols $targetCol $weights $acc)
+   (if (== $targetCol ())
+       $acc
+       (let* (
+             ($inputPattern (map-atom $inputCols $col (car-atom $col)))
+             ($restInputCols (map-atom $inputCols $col (cdr-atom $col)))
+             ($targetVal (car-atom $targetCol))
+             ($restTarget (cdr-atom $targetCol))
+             (($w $restW) (if (== $weights ())
+                              (1 ())
+                              ((car-atom $weights) (cdr-atom $weights))))
 
-         (($pos $neg) (if (Map.contains $inputPattern $acc)
-                        (Map.getByKey $inputPattern $acc)
-                        (0 0)))
+             (($pos $neg) (if (Map.contains $inputPattern $acc)
+                            (Map.getByKey $inputPattern $acc)
+                            (0 0)))
 
-         ($newCounts (if $targetVal
-                        ((+ $pos $w) $neg)
-                        ($pos (+ $neg $w))))
-         )
-      (Map.insert ($inputPattern $newCounts) $acc == ==)
-   )
-)
+             ($newCounts (if $targetVal
+                            ((+ $pos $w) $neg)
+                            ($pos (+ $neg $w))))
+             ($newAcc (Map.insert ($inputPattern $newCounts) $acc == ==))
+             )
+          (countTable $restInputCols $restTarget $restW $newAcc))))
 
 ;; Delete a column by name from a table, matching classic C++ ITable::delete_column
 ;; Reference: moses/comboreduct/table/table.cc#L274-L296 (ITable::delete_column)
@@ -134,10 +140,7 @@
                 ($featIndices (genList (- $targetIndex 1)))
                 ($inputCols (map-atom $featIndices $i (index-atom $tableCols $i)))
                 ($targetCol (index-atom $tableCols $targetIndex))
-                ($rowCount (ITable.rowCount $tableCols))
-                ($rowIndices (genList (- $rowCount 1)))
-                ($grouped (foldl-atom $rowIndices () $acc $rowIndex
-                                    (countTable $rowIndex $inputCols $targetCol $weights $acc)))
+                ($grouped (countTable $inputCols $targetCol $weights ()))
                )
            (mkCTable $grouped $tableLabels $totalWeight)))))
 

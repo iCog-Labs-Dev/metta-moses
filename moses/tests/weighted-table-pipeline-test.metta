@@ -4,7 +4,7 @@
 ;; This test verifies the end-to-end pipeline integration for weighted
 ;; table compression (CTable) and sample weighting, mirroring classic
 ;; C++ MOSES behavior:
-;;   1. CLI / Parameter handling: (param score-weight)
+;;   1. CLI / Parameter handling: (param scoreWeight)
 ;;   2. problemContext assembly:
 ;;      - Compresses raw table with sample weights into (mkCTable ...)
 ;;      - Strips the weight column from input table via deleteColumn
@@ -31,7 +31,7 @@
 !(println! ("--- Verifying problemContext on weightedParity3 ---"))
 
 !(set-param problem weightedParity3)
-!(set-param score-weight Weight)
+!(set-param scoreWeight Weight)
 !(set-param complexityRatio 0.2)
 !(set-param fsAlgo None)
 
@@ -170,5 +170,43 @@
         ($recomputedSum (sumBScore $recomputedBScore))
        )
    (assertEqual $returnedScore $recomputedSum))
+
+;; --------------------------------------------------------------------
+;; Section 5: Noisy / Conflicting Table Seed Scoring Regression Test
+;; --------------------------------------------------------------------
+
+!(println! ("--- Verifying Seed Scoring on Conflicting Rows ---"))
+
+(= (xorConflictTable)
+   (mkITable
+     ((False False False False False False True True True True True True)
+      (False False False True  True  True  False False False True True True)
+      (False True  True  False True  True  False True  True  False True True)
+      (False False True  True  True  False True  True  False False False True))
+     (X1 X2 X3 Out)))
+
+!(set-param problem xorConflictTable)
+!(set-param scoreWeight ())
+!(set-param seed 0)
+!(set-param maxGen 10)
+!(set-param nEval 1000)
+
+;; 5.1: Seed exemplar must carry true's real score (-6), not worstPossibleScore (-4),
+;;      so it does not falsely match bestPossibleScore (-4) at generation 0.
+!(let* (
+        (($scoringCtx $metaPop $bestPossibleScore) (problemContext))
+        ($seedExemplar (car-atom $metaPop))
+        ($seedRawScore (getScore (getExemplarCscore $seedExemplar)))
+       )
+   (assertEqual ($seedRawScore $bestPossibleScore) (-6 -4)))
+
+;; 5.2: Run moses end-to-end and verify it searches beyond gen 0 and finds -4 without returning true.
+!(let* (
+        ($result (moses))
+        ($topCandidate (index-atom (second $result) 0))
+        ($progExpr (car-atom $topCandidate))
+        ($returnedScore (second $topCandidate))
+       )
+   (assertEqual (and (!= $progExpr true) (== $returnedScore -4)) True))
 
 !(println! ("All weighted table pipeline tests completed successfully!"))

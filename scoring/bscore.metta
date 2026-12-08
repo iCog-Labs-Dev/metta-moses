@@ -73,17 +73,16 @@
 ;;   bscore component is (- error).
 (= (scoreTree (mkCTable $map $labels $totalWeight) $tree $cacheSpace)
    (if (== $tree (mkTree (mkNode AND) ()))
-       ;; empty AND tree scores worst possible score across patterns, matching mkITable's convention
+       ;; empty AND tree penalizes every row weight (-(pos + neg)), matching mkITable's -1-per-row convention
        (let $items (Map.items $map)
-         (mkBScore (map-atom $items ($pat ($pos $neg)) (- 0 (abs-math (- $pos $neg))))))
+         (mkBScore (map-atom $items ($pat ($pos $neg)) (- 0 (+ $pos $neg)))))
        (let* (
               ($expTree (preOrderExp $tree))
               ($targetIdx (- (List.length $labels) 1))
               ($featureLabels (List.removeAtIdx $labels $targetIdx))
               ($patterns (Map.keys $map))
               ($patternCount (size-atom $patterns))
-              ($featIndices (genList (- (List.length $featureLabels) 1)))
-              ($patternCols (map-atom $featIndices $j (map-atom $patterns $pat (index-atom $pat $j))))
+              ($patternCols (if (== $patterns ()) () (transposeCols $patterns)))
               ($preds (evalSubtree $expTree (mkITable $patternCols $featureLabels) $patternCount))
               ($items (Map.items $map))
               ($bScore (List.zipWith compareAndScoreCTable $preds $items))
@@ -114,19 +113,6 @@
    (let $items (Map.items $map)
      (mkBScore (map-atom $items ($pat ($pos $neg)) (- 0 (abs-math (- $pos $neg)))))))
 
-;; Helper function to calculate the minimum non-zero weight difference across patterns in a CTable.
-;; Mirrors C++ moses/scoring/bscores.cc#L406-L425 (ctruth_table_bscore::min_improv())
-(= (minPatternWeight () $minW) $minW)
-(= (minPatternWeight (cons ($pat ($pos $neg)) $tail) $minW)
-   (let $w (abs-math (- $pos $neg))
-     (if (> $w 0)
-         (if (== $minW ())
-             (minPatternWeight $tail $w)
-             (if (< $w $minW)
-                 (minPatternWeight $tail $w)
-                 (minPatternWeight $tail $minW)))
-         (minPatternWeight $tail $minW))))
-
 ;; Minimum score improvement threshold for a table.
 ;; Classic C++ Reference: moses/scoring/bscores.cc#L406-L425 (ctruth_table_bscore::min_improv())
 ;; Returns 0.5 * smallest non-zero abs(pos - neg) weight difference across patterns.
@@ -136,11 +122,10 @@
 (= (minImprove (mkTruthTableBScore $compCoeff $size (mkITable $itable $labels)))
    0.5)
 (= (minImprove (mkTruthTableBScore $compCoeff $size (mkCTable $map $labels $totalWeight)))
-   (let* (
-          ($items (Map.items $map))
-          ($minW (minPatternWeight $items ()))
-         )
-     (if (== $minW ()) 0.5 (* 0.5 $minW))))
+   (let* (($diffs   (map-atom (Map.items $map) ($pat ($pos $neg)) (abs-math (- $pos $neg))))
+          ($nonZero (filter-atom $diffs $d (> $d 0))))
+     (if (== $nonZero ()) 0.5
+         (* 0.5 (foldl-atom $nonZero (car-atom $nonZero) $m $d (min $m $d))))))
 
 ;; Score tree helper function that compares two values and returns a number instead of a bool.
 ;; It returns 0 if the values are equal, -1 they're not equal.

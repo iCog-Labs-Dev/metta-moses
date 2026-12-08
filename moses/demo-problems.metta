@@ -231,7 +231,7 @@
         (let* (
                ($cpxPen           (param complexityRatio))
                ($rawTable         (resolve-itable))
-               ($weightCol        (param score-weight))
+               ($weightCol        (param scoreWeight))
                ($hasWeight        (!= $weightCol ()))
                ;; If weighted, compress with weight column and strip weight from input table
                ;; Classic C++ Reference: moses/main/table-problems.cc#L125-L130
@@ -256,11 +256,15 @@
                                         (bestPossibleScore (mkBCScore $truthTableBScore))))
                ;; Rescale diversity pressure to problem score range if diversityAutoscale is enabled
                ($_ (autoscaleDiversity $bestPossibleScore $worstScore))
+               ;; Score the initial constant-true seed against the scoring table instead of
+               ;; seeding with worstPossibleScore, which can tie or beat bestPossibleScore on noisy tables.
+               ($seedBscore       (scoreTree $scoringTable (mkTree (mkNode TRUE) ()) &bscoreCache))
+               ($seedCscore       (getCscore (mkTree (mkNode TRUE) ()) $cpxPen $seedBscore))
                ($metaPop
                   ((mkExemplar (mkTree (mkNode true) ())
                                (mkDemeId "1")
-                               (mkCscore $worstScore 0 $cpxPen 0 $worstScore)
-                               ($ctor $worstB))))
+                               $seedCscore
+                               $seedBscore)))
               )
           ((False (param fsAlgo) $truthTableBScore $itable)
            $metaPop
