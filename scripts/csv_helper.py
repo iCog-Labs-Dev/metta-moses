@@ -18,14 +18,14 @@ import json
 import math
 
 BOOLEAN_LITERALS = {
-    "true":  "True",
+    "true": "True",
     "false": "False",
-    "1":     "True",
-    "0":     "False",
-    "yes":   "True",
-    "no":    "False",
-    "t":     "True",
-    "f":     "False",
+    "1": "True",
+    "0": "False",
+    "yes": "True",
+    "no": "False",
+    "t": "True",
+    "f": "False",
 }
 
 
@@ -35,8 +35,9 @@ def _to_bool_literal(cell, row_num, col_name):
         return BOOLEAN_LITERALS[s]
     raise ValueError(
         "row {row}, column {col!r}: cannot parse {cell!r} as boolean. "
-        "Accepted (case-insensitive): True, False, 1, 0, yes, no, t, f."
-        .format(row=row_num, col=col_name, cell=cell)
+        "Accepted (case-insensitive): True, False, 1, 0, yes, no, t, f.".format(
+            row=row_num, col=col_name, cell=cell
+        )
     )
 
 
@@ -103,10 +104,7 @@ def load_boolean_table(path, target_feature=""):
                 )
             )
 
-        bools = [
-            _to_bool_literal(row[i], r_num, labels[i])
-            for i in range(num_columns)
-        ]
+        bools = [_to_bool_literal(row[i], r_num, labels[i]) for i in range(num_columns)]
 
         reordered = [b for i, b in enumerate(bools) if i != target_idx]
         reordered.append(bools[target_idx])
@@ -134,9 +132,10 @@ class _ColType(Enum):
     Widening order (matches C++ infer_type_from_token2):
         BOOLEAN  ->  CONTIN  ->  ENUM
     """
+
     BOOLEAN = auto()
-    CONTIN  = auto()
-    ENUM    = auto()
+    CONTIN = auto()
+    ENUM = auto()
 
 
 # Tokens that are unambiguously boolean (matches C++ infer_type_from_token).
@@ -144,8 +143,10 @@ _BOOL_TOKENS = frozenset({"0", "1", "T", "F", "t", "f"})
 
 # Tokens that the existing load_boolean_table also accepts as boolean aliases.
 _BOOL_ALIASES = {
-    "true": "True",  "false": "False",
-    "yes":  "True",  "no":    "False",
+    "true": "True",
+    "false": "False",
+    "yes": "True",
+    "no": "False",
 }
 
 
@@ -179,15 +180,15 @@ def _widen_type(current, token):
       any other conflict      -> ENUM     (safe catch-all)
     """
     if current is _ColType.ENUM:
-        return _ColType.ENUM        # already at the top; stay there
+        return _ColType.ENUM  # already at the top; stay there
     new = _infer_token_type(token)
     if new is current:
-        return current              # consistent; no change
+        return current  # consistent; no change
     if current is _ColType.BOOLEAN and new is _ColType.CONTIN:
-        return _ColType.CONTIN      # widen boolean -> contin
+        return _ColType.CONTIN  # widen boolean -> contin
     if current is _ColType.CONTIN and new is _ColType.BOOLEAN:
-        return _ColType.CONTIN      # 0/1 are valid floats; keep contin
-    return _ColType.ENUM            # any other conflict -> enum
+        return _ColType.CONTIN  # 0/1 are valid floats; keep contin
+    return _ColType.ENUM  # any other conflict -> enum
 
 
 # Comment prefixes recognised by the C++ get_data_line() function.
@@ -231,6 +232,18 @@ def _infer_col_types(body, ncols):
     return types
 
 
+def _is_bare_metta_symbol(token):
+    """Return True when token can be parsed as a single bare MeTTa symbol."""
+    return (
+        bool(token)
+        and not token.startswith("$")
+        and not any(
+            char.isspace() or not char.isprintable() or char in '();"'
+            for char in token
+        )
+    )
+
+
 def _to_metta_literal(token, col_type):
     """Convert a raw CSV token to its MeTTa literal string.
 
@@ -259,9 +272,7 @@ def _to_metta_literal(token, col_type):
         if col_type is _ColType.CONTIN:
             return repr(value)
 
-    if not t or t.startswith("$") or any(
-        char.isspace() or not char.isprintable() or char in '();"' for char in t
-    ):
+    if not _is_bare_metta_symbol(t):
         raise ValueError(f"cannot represent {token!r} as a bare MeTTa enum token")
     return t
 
@@ -287,7 +298,7 @@ def load_table(path, target_feature=""):
 
     Returns:
         str  - an S-expression of the form
-               (mkITable (<col0> <col1> ... <colN>) ("lbl0" "lbl1" ... "lblN"))
+               (mkITable (<col0> <col1> ... <colN>) (lbl0 lbl1 ... lblN))
                where each inner list is one complete column (column-major),
                and the last inner list / label is the target.
 
@@ -312,8 +323,14 @@ def load_table(path, target_feature=""):
     for idx, lbl in enumerate(labels, 1):
         if not lbl:
             raise ValueError(f"row {header_line}, column {idx}: empty header label")
+        if not _is_bare_metta_symbol(lbl):
+            raise ValueError(
+                f"row {header_line}, column {idx}: unsafe header label {lbl!r}"
+            )
         if lbl in seen:
-            raise ValueError(f"row {header_line}, column {idx}: duplicate header {lbl!r}")
+            raise ValueError(
+                f"row {header_line}, column {idx}: duplicate header {lbl!r}"
+            )
         seen.add(lbl)
 
     body = rows[1:]
@@ -362,7 +379,7 @@ def load_table(path, target_feature=""):
 
     # --- serialise -------------------------------------------------------
     columns_sexpr = _expr_list(_expr_list(col) for col in columns)
-    labels_sexpr  = _expr_list(json.dumps(lbl, ensure_ascii=False) for lbl in out_labels)
+    labels_sexpr = _expr_list(out_labels)
     return f"(mkITable {columns_sexpr} {labels_sexpr})"
 
 

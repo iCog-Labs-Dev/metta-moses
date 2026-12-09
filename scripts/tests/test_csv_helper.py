@@ -16,7 +16,7 @@ class GeneralisedTableTests(unittest.TestCase):
       Pass 2 - convert cells to MeTTa literals and build the column-major table.
 
     Output format:
-        (mkITable (<col0-vals> <col1-vals> ...) ("lbl0" "lbl1" ...))
+        (mkITable (<col0-vals> <col1-vals> ...) (lbl0 lbl1 ...))
     with the target column last.
     """
 
@@ -40,31 +40,31 @@ class GeneralisedTableTests(unittest.TestCase):
         """Pure-boolean CSV produces column-major True/False literals."""
         result = self._load("x,y\n1,0\nt,f\n")
         self.assertEqual(result,
-                         '(mkITable ((True True) (False False)) ("x" "y"))')
+                         '(mkITable ((True True) (False False)) (x y))')
 
     def test_continuous_only_column_major(self):
         """Pure-float CSV produces column-major repr(float) literals."""
         result = self._load("a,b\n1.5,2.0\n3.0,4.5\n")
         self.assertEqual(result,
-                         '(mkITable ((1.5 3.0) (2.0 4.5)) ("a" "b"))')
+                         '(mkITable ((1.5 3.0) (2.0 4.5)) (a b))')
 
     def test_mixed_bool_widens_to_contin(self):
         """A column that starts 0/1 then sees a float widens to CONTIN."""
         result = self._load("x,y\n1,0\n0.5,1\n")
         self.assertEqual(result,
-                         '(mkITable ((1.0 0.5) (False True)) ("x" "y"))')
+                         '(mkITable ((1.0 0.5) (False True)) (x y))')
 
     def test_enum_column(self):
         """String-valued column is preserved as bare MeTTa atoms."""
         result = self._load("label,score\nspam,1\nham,0\n")
         self.assertEqual(result,
-                         '(mkITable ((spam ham) (True False)) ("label" "score"))')
+                         '(mkITable ((spam ham) (True False)) (label score))')
 
     def test_enum_values_as_target(self):
         """Enum column can be the named target; it moves to last position."""
         result = self._load("score,label\n1,spam\n0,ham\n", target="label")
         self.assertEqual(result,
-                         '(mkITable ((True False) (spam ham)) ("score" "label"))')
+                         '(mkITable ((True False) (spam ham)) (score label))')
 
     # ------------------------------------------------------------------
     # Target-column reordering
@@ -74,19 +74,19 @@ class GeneralisedTableTests(unittest.TestCase):
         """With no target specified, the last column stays last."""
         result = self._load("x,y,z\n1,0,1\n0,1,0\n")
         self.assertEqual(result,
-                         '(mkITable ((True False) (False True) (True False)) ("x" "y" "z"))')
+                         '(mkITable ((True False) (False True) (True False)) (x y z))')
 
     def test_target_reorder_named(self):
         """Named target column is moved to last position in both data and labels."""
         result = self._load("out,a,b\n1,0,1\n0,1,0\n", target="out")
         self.assertEqual(result,
-                         '(mkITable ((False True) (True False) (True False)) ("a" "b" "out"))')
+                         '(mkITable ((False True) (True False) (True False)) (a b out))')
 
     def test_target_already_last(self):
         """Naming the last column explicitly still produces correct output."""
         result = self._load("x,y\n1,0\n0,1\n", target="y")
         self.assertEqual(result,
-                         '(mkITable ((True False) (False True)) ("x" "y"))')
+                         '(mkITable ((True False) (False True)) (x y))')
 
     # ------------------------------------------------------------------
     # Comment-line skipping
@@ -96,17 +96,17 @@ class GeneralisedTableTests(unittest.TestCase):
         """Lines starting with # are ignored (C++ get_data_line behaviour)."""
         result = self._load("x,y\n# this is a comment\n1,0\n0,1\n")
         self.assertEqual(result,
-                         '(mkITable ((True False) (False True)) ("x" "y"))')
+                         '(mkITable ((True False) (False True)) (x y))')
 
     def test_comment_semicolon_skipped(self):
         result = self._load("x,y\n; comment\n1,0\n")
         self.assertEqual(result,
-                         '(mkITable ((True) (False)) ("x" "y"))')
+                         '(mkITable ((True) (False)) (x y))')
 
     def test_comment_bang_skipped(self):
         result = self._load("x,y\n! comment\n0,1\n")
         self.assertEqual(result,
-                         '(mkITable ((False) (True)) ("x" "y"))')
+                         '(mkITable ((False) (True)) (x y))')
 
     # ------------------------------------------------------------------
     # UTF-8 BOM
@@ -116,7 +116,7 @@ class GeneralisedTableTests(unittest.TestCase):
         """A leading UTF-8 BOM does not appear in the first column label."""
         self.path.write_bytes(b"\xef\xbb\xbfx,y\r\n1,0\r\n")
         result = csv_helper.load_table(self.path)
-        self.assertIn('"x"', result)
+        self.assertEqual(result, '(mkITable ((True) (False)) (x y))')
         self.assertNotIn("\ufeff", result)
 
     # ------------------------------------------------------------------
@@ -146,6 +146,12 @@ class GeneralisedTableTests(unittest.TestCase):
     def test_empty_header_cell_raises(self):
         with self.assertRaisesRegex(ValueError, "empty header"):
             self._load("x, \n1,0\n")
+
+    def test_unsafe_header_labels_raise(self):
+        for header in ('"a b"', '"(a)"', '"a;b"', '"$a"'):
+            with self.subTest(header=header):
+                with self.assertRaisesRegex(ValueError, "unsafe header label"):
+                    self._load(f"{header},y\n1,0\n")
 
     def test_unsafe_enum_cells_raise(self):
         cells = ('', '   ', '"a b"', '"(a)"', '"a;b"', '"""a"""', '"$a"')
@@ -196,14 +202,14 @@ class GeneralisedTableTests(unittest.TestCase):
     def test_comment_before_header_skipped_and_line_numbers_preserved(self):
         result = self._load("# leading comment\n; second comment\nx,y\n1,0\n0,1\n")
         self.assertEqual(result,
-                         '(mkITable ((True False) (False True)) ("x" "y"))')
+                         '(mkITable ((True False) (False True)) (x y))')
         with self.assertRaisesRegex(ValueError, "row 5"):
             self._load("# leading comment\n; second comment\nx,y\n1,0\n1\n")
 
     def test_boolean_aliases_classified_as_enum(self):
         result = self._load("x,y\ntrue,yes\nfalse,no\n")
         self.assertEqual(result,
-                         '(mkITable ((true false) (yes no)) ("x" "y"))')
+                         '(mkITable ((true false) (yes no)) (x y))')
 
     def test_bridge_on_success(self):
         self._write("x,y\n1,0\n")
