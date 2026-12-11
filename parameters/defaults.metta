@@ -47,7 +47,7 @@
 ;; scoreWeight: name of the weight column (symbol). When non-(), table rows
 ;;   accumulate continuous sample weights and the weight column is stripped
 ;;   from input features before knob mapping.
-;;   Classic C++ Reference: moses/moses/main/table-problems.cc#L79-L85 (--scoreWeight)
+;;   Classic C++ Reference: moses/moses/main/table-problems.cc#L79-L85 (--score-weight)
 !(add-atom &params (scoreWeight   ()))
 
 ;; ---- Action-run binding (the params-based fitness contract) ----

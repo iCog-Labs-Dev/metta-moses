@@ -106,7 +106,7 @@
 (= (resolve-itable)
    (if (== (param inputFile) "")
        (let $p (param problem) ($p))
-       (let $sexpr (py-call (csv_helper.load_boolean_table (param inputFile) (param targetFeature)))
+       (let $sexpr (py-call (csv_helper.load_boolean_table (param inputFile) (param targetFeature) (param scoreWeight)))
             (parse $sexpr))))
 
 ;; ============================================================
@@ -231,7 +231,17 @@
         (let* (
                ($cpxPen           (param complexityRatio))
                ($rawTable         (resolve-itable))
-               ($weightCol        (param scoreWeight))
+               ($paramWeightCol   (param scoreWeight))
+               ;; Use explicit --scoreWeight if set; otherwise detect an inferred numeric weight column (second-to-last).
+               ($weightCol        (if (!= $paramWeightCol ())
+                                      $paramWeightCol
+                                      (let (mkITable $cols $labs) $rawTable
+                                        (let $n (List.length $labs)
+                                          (if (>= $n 2)
+                                              (if (== (get-type (car-atom (index-atom $cols (- $n 2)))) Number)
+                                                  (index-atom $labs (- $n 2))
+                                                  ())
+                                              ())))))
                ($hasWeight        (!= $weightCol ()))
                ;; If weighted, compress with weight column and strip weight from input table
                ;; Classic C++ Reference: moses/main/table-problems.cc#L125-L130
