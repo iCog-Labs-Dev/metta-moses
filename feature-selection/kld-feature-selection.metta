@@ -384,5 +384,3 @@
             ((0 (genList 0 (- $numCols 2))))
             (let $selected (kldSelectTopFeatures (mkITable $table $labels) $th $numDesired $mode)
                 ((0 $selected))))))
-!(max 1 5)
-!(max 4 3)
