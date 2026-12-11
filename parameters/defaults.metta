@@ -163,6 +163,7 @@
 !(add-atom &params (fsPreMinActivation 0.5))
 !(add-atom &params (fsPreMaxActivation 1.0))
 !(add-atom &params (fsPrePositive      True))
+!(add-atom &params (fsKldNumBins       5))
 
 ;; ---- Scoring ----
 !(add-atom &params (complexityRatio 3.5))
