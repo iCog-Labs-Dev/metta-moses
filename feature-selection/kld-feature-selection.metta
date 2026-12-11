@@ -246,7 +246,7 @@
 (= (properKldScore $xs $ys)
     (if (validateColumnPair $xs $ys)
         (rawProperKldScore $xs $ys)
-        0.0))
+        -999999.0))
 
 ;; Improvement Option 4: Paired Continuous Mutual Information via Binning
 ;; Preserves paired row relationships (x_i, y_i) to detect true dependency
@@ -340,7 +340,7 @@
 (= (binnedMiScore $xs $ys $numBins)
     (if (validateColumnPair $xs $ys)
         (rawBinnedMiScore $xs $ys $numBins)
-        0.0))
+        -999999.0))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Section 5: Column-Major Table Integration and Feature Selection
@@ -357,7 +357,7 @@
         (adaptive (rawAdaptiveKldScore $xs $ys))
         (weighted (rawWeightedKldScore $xs $ys))
         (proper (rawProperKldScore $xs $ys))
-        (mi (rawBinnedMiScore $xs $ys 5))
+        (mi (rawBinnedMiScore $xs $ys (param fsKldNumBins)))
         ($_ (- 0.0 (rawLegacyKld $xs $ys 1.0)))
     )))
 
@@ -423,3 +423,5 @@
             ((0 (genList 0 (- $numCols 2))))
             (let $selected (kldSelectTopFeatures (mkITable $table $labels) $th $numDesired $mode)
                 ((0 $selected))))))
+!(max 1 5)
+!(max 4 3)

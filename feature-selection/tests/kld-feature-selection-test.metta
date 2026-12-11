@@ -4,6 +4,8 @@
 
 !(import! &self ../../utilities/list-methods)
 !(import! &self ../../utilities/general-helpers)
+!(import! &self ../../parameters/registry)
+!(import! &self ../../parameters/defaults)
 !(import! &self ../feature-selection-helpers)
 !(import! &self ../kld-feature-selection)
 
@@ -57,6 +59,24 @@
     (validateColumnPair (cons 1.0 (cons 2.0 ())) (cons 3.0 (cons 4.0 ())))
     True)
 
+;; Non-finite values (NaN, Inf, -Inf) fail validation
+!(assertEqual
+    (allFinite (cons 1.0 (cons (py-call (float nan)) ())))
+    False)
+!(assertEqual
+    (allFinite (cons 1.0 (cons (py-call (float inf)) ())))
+    False)
+!(assertEqual
+    (allFinite (cons 1.0 (cons (py-call (float -inf)) ())))
+    False)
+!(assertEqual
+    (validateColumnPair (cons 1.0 (cons (py-call (float nan)) ())) (cons 1.0 (cons 2.0 ())))
+    False)
+
+;; All scorers return -999999.0 on invalid inputs
+!(assertEqual (properKldScore () (cons 1.0 ())) -999999.0)
+!(assertEqual (binnedMiScore () (cons 1.0 ()) 4) -999999.0)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Test 5: Column-Major Table Integration and Diagnostic Output
 ;; Defines a continuous column-major table:
@@ -97,6 +117,11 @@
 !(assertEqual
     (> (binnedMiScore (cons 1.0 (cons 2.0 (cons 3.0 (cons 4.0 ())))) (cons 2.0 (cons 4.0 (cons 6.0 (cons 8.0 ())))) 4) 0.5)
     True)
+
+;; mi mode via kldSelectTopFeatures uses (param fsKldNumBins)
+!(assertEqual
+    (kldSelectTopFeatures (testContinTable) 0.0 1 mi)
+    (cons 0 ()))
 
 
 ;; The compatibility entry point uses zero to request every input column.
