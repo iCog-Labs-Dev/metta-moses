@@ -4,6 +4,13 @@
 
 (= (round $x)(py-call ("round" $x)))
 
+;; Return True when every element of $xs is a finite number.
+(= (allFinite $xs)
+   (foldl-atom $xs True $acc $x
+     (and $acc
+          (and (!= $x (py-call (float nan)))
+               (and (!= $x (py-call (float inf))) (!= $x (py-call (float -inf))))))))
+
 ;; Measures the average execution time of a given expression over multiple runs.
 ;; Parameters:
 ;;   $expr: The expression to be evaluated and profiled.
