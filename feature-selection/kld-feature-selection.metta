@@ -133,23 +133,34 @@
     (and (== (List.length $xs) (List.length $ys))
       (and (allFinite $xs) (allFinite $ys)))))
 
+;; Shared KLD mean computation:
+;; Computes (1 / |xs|) * sum log(delta_p / delta_q) (weighted by count when $weighted is True).
+;; $marginOrAdaptive: numeric margin (e.g. 1.0) or symbol `adaptive`.
+(= (rawKldMean $xs $ys $marginOrAdaptive $weighted)
+    (let* (
+        ($pPdf (countValues $xs))
+        ($qPdf (countValues $ys))
+        ($pS (size-atom $xs))
+        ($qS (size-atom $ys))
+        ($minX (min-atom $xs))
+        ($maxX (max-atom $xs))
+        ($margin (if (== $marginOrAdaptive adaptive)
+                     (computeAdaptiveMargin $xs $pPdf)
+                     $marginOrAdaptive))
+        ($xVeryFirst (- $minX $margin))
+        ($xVeryLast (+ $maxX $margin))
+        ($pEst (pDensityEstimates $pPdf $margin))
+        ($sum (if $weighted
+                  (weightedSumTerms $pEst $qPdf $xVeryFirst $pS $qS $xVeryLast)
+                  (legacySumTerms $pEst $qPdf $xVeryFirst $pS $qS $xVeryLast)))
+    )
+    (/ $sum $pS)))
+
 ;; Legacy KLD calculation directly porting C++ KLDS::operator():
 ;;   KLD = (sum / p_s) - 1.0
 ;;   Score = - KLD
 (= (rawLegacyKld $xs $ys $margin)
-    (let* (
-        ($pPdf (countValues $xs))
-        ($qPdf (countValues $ys))
-        ($pS (List.length $xs))
-        ($qS (List.length $ys))
-        ($minX (min-atom $xs))
-        ($maxX (max-atom $xs))
-        ($xVeryFirst (- $minX $margin))
-        ($xVeryLast (+ $maxX $margin))
-        ($pEst (pDensityEstimates $pPdf $margin))
-        ($sum (legacySumTerms $pEst $qPdf $xVeryFirst $pS $qS $xVeryLast))
-    )
-    (- (/ $sum $pS) 1.0)))
+    (- (rawKldMean $xs $ys $margin False) 1.0))
 
 ;; Legacy KLD feature score: returns negative of KLD
 (= (legacyKldScore $xs $ys)
@@ -175,21 +186,7 @@
               (/ $range (max 1.0 $numDistinct)))))
 
 (= (rawAdaptiveKldScore $xs $ys)
-    (let* (
-        ($pPdf (countValues $xs))
-        ($qPdf (countValues $ys))
-        ($pS (size-atom $xs))
-        ($qS (size-atom $ys))
-        ($minX (min-atom $xs))
-        ($maxX (max-atom $xs))
-        ($margin (computeAdaptiveMargin $xs $pPdf))
-        ($xVeryFirst (- $minX $margin))
-        ($xVeryLast (+ $maxX $margin))
-        ($pEst (pDensityEstimates $pPdf $margin))
-        ($sum (legacySumTerms $pEst $qPdf $xVeryFirst $pS $qS $xVeryLast))
-        ($kld (- (/ $sum $pS) 1.0))
-    )
-    (- 0.0 $kld)))
+    (- 0.0 (- (rawKldMean $xs $ys adaptive False) 1.0)))
 
 (= (adaptiveKldScore $xs $ys)
     (if (validateColumnPair $xs $ys)
@@ -199,21 +196,7 @@
 ;; Improvement Option 2: Count-Weighted Contributions
 ;; Weights log-ratio by each distinct input point's count c(p_x)
 (= (rawWeightedKldScore $xs $ys)
-    (let* (
-        ($pPdf (countValues $xs))
-        ($qPdf (countValues $ys))
-        ($pS (size-atom $xs))
-        ($qS (size-atom $ys))
-        ($minX (min-atom $xs))
-        ($maxX (max-atom $xs))
-        ($margin 1.0)
-        ($xVeryFirst (- $minX $margin))
-        ($xVeryLast (+ $maxX $margin))
-        ($pEst (pDensityEstimates $pPdf $margin))
-        ($sum (weightedSumTerms $pEst $qPdf $xVeryFirst $pS $qS $xVeryLast))
-        ($kld (- (/ $sum $pS) 1.0))
-    )
-    (- 0.0 $kld)))
+    (- 0.0 (- (rawKldMean $xs $ys 1.0 True) 1.0)))
 
 (= (weightedKldScore $xs $ys)
     (if (validateColumnPair $xs $ys)
@@ -226,22 +209,8 @@
 ;; Under this estimator, identical distributions yield KL ~ 0.0.
 ;; Score is defined as 1 / (1 + max(0, KL)) so scores are bounded in (0, 1].
 (= (rawProperKldScore $xs $ys)
-    (let* (
-        ($pPdf (countValues $xs))
-        ($qPdf (countValues $ys))
-        ($pS (size-atom $xs))
-        ($qS (size-atom $ys))
-        ($minX (min-atom $xs))
-        ($maxX (max-atom $xs))
-        ($margin (computeAdaptiveMargin $xs $pPdf))
-        ($xVeryFirst (- $minX $margin))
-        ($xVeryLast (+ $maxX $margin))
-        ($pEst (pDensityEstimates $pPdf $margin))
-        ($sum (weightedSumTerms $pEst $qPdf $xVeryFirst $pS $qS $xVeryLast))
-        ($properKld (/ $sum $pS))
-        ($nonNegKld (max 0.0 $properKld))
-    )
-    (/ 1.0 (+ 1.0 $nonNegKld))))
+    (let $nonNegKld (max 0.0 (rawKldMean $xs $ys adaptive True))
+        (/ 1.0 (+ 1.0 $nonNegKld))))
 
 (= (properKldScore $xs $ys)
     (if (validateColumnPair $xs $ys)
@@ -282,24 +251,16 @@
         (let $added (union-atom $acc (($x 1.0)))
             (countOccurrences $xs $added))))
 
-;; Helper to extract marginal counts from joint bin counts
-(= (extractXCounts () $acc) $acc)
-(= (extractXCounts (cons (($bx $by) $c) $rest) $acc)
-    (if (patternExists ($bx $curCount) $acc)
-        (let $updated (collapse (let $entry (superpose $acc)
-                    (if (= $entry ($bx $curCount)) ($bx (+ $curCount $c)) $entry)))
-            (extractXCounts $rest $updated))
-        (let $added (union-atom $acc (($bx $c)))
-            (extractXCounts $rest $added))))
-
-(= (extractYCounts () $acc) $acc)
-(= (extractYCounts (cons (($bx $by) $c) $rest) $acc)
-    (if (patternExists ($by $curCount) $acc)
-        (let $updated (collapse (let $entry (superpose $acc)
-                    (if (= $entry ($by $curCount)) ($by (+ $curCount $c)) $entry)))
-            (extractYCounts $rest $updated))
-        (let $added (union-atom $acc (($by $c)))
-            (extractYCounts $rest $added))))
+;; Helper to extract marginal counts from joint bin counts ($useX = True for X, False for Y)
+(= (extractMarginalCounts () $useX $acc) $acc)
+(= (extractMarginalCounts (cons (($bx $by) $c) $rest) $useX $acc)
+    (let $key (if $useX $bx $by)
+        (if (patternExists ($key $curCount) $acc)
+            (let $updated (collapse (let $entry (superpose $acc)
+                        (if (= $entry ($key $curCount)) ($key (+ $curCount $c)) $entry)))
+                (extractMarginalCounts $rest $useX $updated))
+            (let $added (union-atom $acc (($key $c)))
+                (extractMarginalCounts $rest $useX $added)))))
 
 ;; Find count for a key in a tuple of (Key Count) pairs
 (= (lookupCount $targetKey $counts)
@@ -332,8 +293,8 @@
         ($nTotal (size-atom $xs))
         ($binPairs (mapToBinPairs $xs $ys $minX $maxX $minY $maxY $numBins))
         ($jointCounts (countOccurrences $binPairs ()))
-        ($xCounts (extractXCounts $jointCounts ()))
-        ($yCounts (extractYCounts $jointCounts ()))
+        ($xCounts (extractMarginalCounts $jointCounts True ()))
+        ($yCounts (extractMarginalCounts $jointCounts False ()))
     )
     (computeMiSum $jointCounts $xCounts $yCounts $nTotal)))
 
