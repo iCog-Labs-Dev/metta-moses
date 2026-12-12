@@ -20,9 +20,12 @@
           $rootValue)))
 
 (= (finalizeCandidateTree $rootSymbol $candidate)
-   (if (isActionOperator $rootSymbol)
-       (cleanActionTree $candidate)
-       (cleanTree $candidate)))
+   (if (== (get-type $rootSymbol) Bool)
+       ;; Boolean constants need no reduct cleanup.
+       $candidate
+       (if (isActionOperator $rootSymbol)
+           (cleanActionTree $candidate)
+           (cleanTree $candidate))))
 
 ;; Builds the program tree for one instance and caches it in &treeSpace by ($id $inst).
 (= (getCandidate $repObj $id $inst)
