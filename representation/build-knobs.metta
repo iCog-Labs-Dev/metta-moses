@@ -9,12 +9,17 @@
     (buildKnobs $exemplar $mmp $argLabels True (param ignoreOps)))
 
 (= (buildKnobs $exemplar $mmp $argLabels $discProbeDisabled $ignoreOps)
-    (let (mkTree (mkNode $rootOp) $children) $exemplar
-        (if (isActionOperator $rootOp)
-            (Error "buildKnobs 5-arity cannot be called with action operator root")
-            (let* (($canonized (logicalCanonize $exemplar))
-                   ((mkTree (mkNode $canonRootOp) $canonChildren) $canonized))
-                (buildLogical $canonized $canonRootOp $mmp $argLabels $discProbeDisabled $canonized (mkNodeId (0)) $ignoreOps)))))
+    (let* (
+       ((mkTree (mkNode $rootOp) $children) $exemplar)
+       ($canonized (logicalCanonize $exemplar))
+      )
+      (if (isFalse $rootOp)
+          ;; A false constant has no logical knobs.
+          ($canonized $mmp)
+          (if (isActionOperator $rootOp)
+              (Error "buildKnobs 5-arity cannot be called with action operator root")
+              (let (mkTree (mkNode $canonRootOp) $canonChildren) $canonized
+                  (buildLogical $canonized $canonRootOp $mmp $argLabels $discProbeDisabled $canonized (mkNodeId (0)) $ignoreOps))))))
 
 (= (buildKnobs (mkTree (mkNode $rootOp) $children) $mmp $argLabels $actions $perceptions $ignoreOps)
     ;; Inline membership test: isDomainAction is in build-action, which some
