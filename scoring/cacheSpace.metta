@@ -23,6 +23,7 @@
 (= (cachedCandidateScore $context $tree)
    (case $context
      ((((mkAdaBoostScorer $table $ensemble) $complexityRatio) ())
+      (((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $complexityRatio) ())
       ($other
        (let $matches
             (collapse
@@ -36,6 +37,7 @@
 (= (cacheCandidateScore $context $tree $score)
    (case $context
      ((((mkAdaBoostScorer $table $ensemble) $complexityRatio) True)
+      (((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $complexityRatio) True)
       ($other
        (if (== (cachedCandidateScore $context $tree) ())
            (add-atom &candidateScoreCache

@@ -196,3 +196,10 @@
 ;; boostPromote counts promotions across a full expansion of demes.
 !(add-atom &params (boost False))
 !(add-atom &params (boostPromote 1))
+
+;; Classic pre problem. Register the CLI names directly for the generic parser.
+;; alpha is the activation penalty strength, not the expert update factor.
+!(add-atom &params (boost-expalpha 2.0))
+!(add-atom &params (min-rand-input 0.0))
+!(add-atom &params (max-rand-input 1.0))
+!(add-atom &params (alpha 1.0))

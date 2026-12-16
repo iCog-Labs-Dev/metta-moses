@@ -59,7 +59,9 @@
                           ;; Compressed table (CTable) scoring arm with sample weights
                           ((mkCTable $map $labels $totalWeight) (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio))
                           ;; Pass the scorer through so candidate ranking uses the current row weights.
-                          ((mkAdaBoostScorer $table $ensemble) (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio)))))
+                          ((mkAdaBoostScorer $table $ensemble) (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio))
+                          ((mkExactExpertScorer $table $activationParams $ensemble $wnorm)
+                           (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio)))))
           )
   (mkSInstSet $scored)))
 

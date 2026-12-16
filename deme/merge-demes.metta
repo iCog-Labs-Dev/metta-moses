@@ -155,6 +155,10 @@
                      ((mkCTable $map $labels $totalWeight) (scoreTree $scoringContext $tree &bscoreCache))
                      ;; Save raw pattern losses so archive scores can be updated after promotion.
                      ((mkAdaBoostScorer $table $ensemble) (scoreTree $scoringContext $tree &bscoreCache))
+                     ;; Save the precision vector with the same divisor as the candidate's score.
+                     ((mkExactExpertScorer $table $activationParams
+                        (mkEnsemble $members $weights $tolerance) $wnorm)
+                      (scorePrecisionTree $tree $table $activationParams (Weighted $weights)))
                      ;; Action arm: tagged (mkActionCtx ...) context, disjoint from
                      ;; the boolean (mkITable ...) arm above.
                      ((mkActionCtx $nTrials $complexityRatio $targetScore) (scoreActionTree $tree $nTrials &actionScoreCache)))))
@@ -334,9 +338,8 @@
 ;; See moses/moses/metapopulation/merging.cc, metapopulation::merge_demes.
 ;; The caller supplies its tree lookup because expand-deme loads after this module.
 ;; Return: (updated scorer, updated archive).
-(= (mergeBoostedDemes $demes (mkAdaBoostScorer $table $ensemble) $metaPop $containsTree)
+(= (mergeBoostedDemes $demes $scorer $metaPop $containsTree)
    (let* (
-          ($scorer (mkAdaBoostScorer $table $ensemble))
           ($batch (List.flatten (map-atom $demes $deme (prepareDemeCandidates $deme $scorer))))
           ;; A changed score or deme ID still represents the same program.
           ($newCandidates
@@ -349,16 +352,29 @@
          )
      (if (== $retained ())
          ($scorer $metaPop)
-         (let* (
-                ($merged (mergeCandidates $retained $metaPop))
-                ($updatedEnsemble (addAdaBoost $ensemble $retained (param boostPromote)))
-               )
-           (if-error $updatedEnsemble $updatedEnsemble
-             (let (mkEnsemble $members $weights $tolerance) $updatedEnsemble
-               ((mkAdaBoostScorer $table $updatedEnsemble)
-                ;; Restore score order before diversity and resizing use the archive.
-                (finalizeMergedMetapop
-                  (mergeCandidates (rescoreMetapop $merged $weights) ())))))))))
+         (let* (($merged (mergeCandidates $retained $metaPop))
+                ($limit (param boostPromote))
+                ($training
+                 (case $scorer
+                   (((mkAdaBoostScorer $table $ensemble)
+                     (case (addAdaBoost $ensemble $retained $limit)
+                       (((mkEnsemble $members $weights $tolerance)
+                         ((mkAdaBoostScorer $table (mkEnsemble $members $weights $tolerance)) $weights))
+                        ($failure $failure))))
+                    ((mkExactExpertScorer $table $activationParams $ensemble $wnorm)
+                     (let $updated (addExactExperts $scorer $retained $limit (param boost-expalpha))
+                       (case $updated
+                         (((mkExactExpertScorer $nextTable $nextParams
+                            (mkEnsemble $members $weights $tolerance) $nextNorm)
+                           ($updated $weights))
+                          ($failure $failure)))))))))
+           (case $training
+             ((($nextScorer $weights)
+               ;; Classic rescores the saved vectors. Restore their score order
+               ;; before diversity and resizing use the archive.
+               ($nextScorer (finalizeMergedMetapop
+                              (mergeCandidates (rescoreMetapop $merged $weights) ()))))
+              ($failure $failure)))))))
 
 ;; Apply the existing diversity, diagnostics, and resize steps to a merged archive.
 (= (finalizeMergedMetapop $updatedMetaPop)

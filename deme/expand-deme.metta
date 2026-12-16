@@ -6,6 +6,9 @@
       (
         ((mkOptimizerContext (mkActionCtx $nTrials $complexityRatio $actionTarget) $targetScore)
          ($optimize $demeSpace $targetScore $inst (mkParams applyActionBasedScore ($nTrials $complexityRatio))))
+        ((mkOptimizerContext (mkTruthTableBScore $ratio $size $scorer) $targetScore)
+         ($optimize $demeSpace (mkTruthTableBScore $ratio $size $scorer) $inst
+           (mkParams applyComplexityBasedScore $targetScore)))
         ($other ($optimize $demeSpace $context $inst))
       )))
 
@@ -28,6 +31,11 @@
 (= (optimizerContextFor $context $maxScore)
    (case $context
      (((mkActionCtx $nTrials $cpxRatio $targetScore) (mkOptimizerContext $context $maxScore))
+      (($prune $fsAlgo
+        (mkTruthTableBScore $ratio $size (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
+        $itable)
+       (mkOptimizerContext (mkTruthTableBScore $ratio $size
+                             (mkExactExpertScorer $table $activationParams $ensemble $wnorm)) $maxScore))
       (($prune $fsAlgo $truthTableBScore $itable) $truthTableBScore))))
 
 (= (optimizerContextFor (mkActionCtx $nTrials $cpxRatio) $maxScore)
@@ -41,6 +49,10 @@
       ;; Carry both the compressed table and the current training weights into the merge.
       (($prune $fsAlgo (mkTruthTableBScore $cpx $sz (mkAdaBoostScorer $table $ensemble)) $itable)
        (mkAdaBoostScorer $table $ensemble))
+      (($prune $fsAlgo
+        (mkTruthTableBScore $cpx $sz (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
+        $itable)
+       (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
       ;; Explicitly match when the scoring table is a compressed table (mkCTable)
       (($prune $fsAlgo (mkTruthTableBScore $cpx $sz (mkCTable $map $labels $totalWeight)) $itable)
        (mkCTable $map $labels $totalWeight))
@@ -250,32 +262,42 @@
    (case $context
      ((($prune $fsAlgo (mkTruthTableBScore $ratio $size (mkAdaBoostScorer $table $ensemble)) $itable)
        (getAdaBoostModel (mkAdaBoostScorer $table $ensemble) $ratio))
+      (($prune $fsAlgo
+        (mkTruthTableBScore $ratio $size (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
+        $itable)
+       (getExactExpertModel (mkExactExpertScorer $table $activationParams $ensemble $wnorm) $ratio))
       ($other (if (== $metaPop ()) () (bestRawExemplar $metaPop))))))
 
 ;; Return the combined model as a singleton result for a boosted run.
 (= (finishRun $context $metaPop $champion)
    (case $context
      ((($prune $fsAlgo (mkTruthTableBScore $ratio $size (mkAdaBoostScorer $table $ensemble)) $itable)
-       ($champion))
-      ($other (finishMetapop $metaPop $champion)))))
+        ($champion))
+       (($prune $fsAlgo
+         (mkTruthTableBScore $ratio $size (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
+         $itable)
+        ($champion))
+       ($other (finishMetapop $metaPop $champion)))))
 
 ;; Return (next run context, updated archive, model for the target-score check).
 ;; A boosted merge saves the new ensemble and training weights in the next context.
 (= (mergeExpansion $demes $context $metaPop $champion)
-   (let $scorer (mergeContextFor $context)
-     (case $scorer
-       (((mkAdaBoostScorer $table $ensemble)
-         (let* (
-                (($prune $fsAlgo (mkTruthTableBScore $ratio $size $oldScorer) $itable) $context)
-                ($merged (mergeBoostedDemes $demes $scorer $metaPop metapopContainsTree))
-               )
+   (let* (($scorer (mergeContextFor $context))
+          ($boosted
+           (case $scorer
+             (((mkAdaBoostScorer $table $ensemble) True)
+              ((mkExactExpertScorer $table $activationParams $ensemble $wnorm) True)
+              ($other False)))))
+     (if $boosted
+         (let* ((($prune $fsAlgo (mkTruthTableBScore $ratio $size $oldScorer) $itable) $context)
+                ($merged (mergeBoostedDemes $demes $scorer $metaPop metapopContainsTree)))
            (if-error $merged $merged
              (let* ((($updatedScorer $archive) $merged)
                     ($updatedContext ($prune $fsAlgo (mkTruthTableBScore $ratio $size $updatedScorer) $itable)))
-               ($updatedContext $archive (getAdaBoostModel $updatedScorer $ratio))))))
-        ($other
+               ($updatedContext $archive (runChampion $updatedContext $archive)))))
          (let $generationBest (bestRawExemplarFromDemes $demes $scorer)
-           ($context (mergeDemes $demes $scorer $metaPop) (betterRawExemplar $champion $generationBest))))))))
+           ($context (mergeDemes $demes $scorer $metaPop)
+                     (betterRawExemplar $champion $generationBest))))))
 
 ;; One shared loop handles visits, budgets, expansion, merging, raw-target
 ;; termination, and finalization for every problem family. The entry resets

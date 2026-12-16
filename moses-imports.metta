@@ -77,9 +77,6 @@
 !(import! &self scoring/action-eval)
 !(import! &self scoring/action-ops)
 !(import! &self scoring/bscore)
-!(import! &self scoring/cscore)
-;; Action-domain behavioral + composite scoring (needs bscore/cscore above).
-!(import! &self scoring/action-score)
 
 ;; ---- Feature selection ----
 !(import! &self feature-selection/feature-selection-helpers)
@@ -90,6 +87,9 @@
 !(import! &self feature-selection/incremental)
 !(import! &self feature-selection/random-feature-selection)
 !(import! &self scoring/precision-bscore)
+;; Composite scoring calls the candidate precision scorer in boosted pre runs.
+!(import! &self scoring/cscore)
+!(import! &self scoring/action-score)
 
 ;; ---- Representation ----
 !(import! &self representation/knob-representation)

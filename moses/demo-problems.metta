@@ -212,6 +212,50 @@
          )
      True))
 
+;; Use the original features in the run and a compressed copy for scoring.
+;; Classic moses/main/table-problems.cc removes the optional sample-weight column.
+(= (resolveBooleanTables)
+   (let* (($rawTable (resolve-itable))
+          ($weightCol (param score-weight))
+          ((mkITable $cols $labels) $rawTable)
+          ($ctable (cTable $cols $labels $weightCol)))
+     (case $ctable
+       (((Error $source $message) $ctable)
+        ($other ((if (== $weightCol ()) $rawTable (deleteColumn $weightCol $rawTable)) $ctable))))))
+
+;; Classic pre_table_problem sets up a precision scorer and scores the default
+;; Boolean seed. The seed goes into the archive, while the ensemble starts empty.
+(= (precisionProblemContext)
+   (if (== (param inputFile) "")
+       (Error pre "The precision problem requires --inputFile")
+       (if (param boost)
+           (case (resolveBooleanTables)
+             (((Error $source $message) (Error $source $message))
+              (($itable $table)
+               (let* (($activationParams ((param min-rand-input) (param max-rand-input) (param alpha)))
+                      ($scorer (createExactExpertScorer $table $activationParams)))
+                 (case $scorer
+                   (((mkExactExpertScorer $ctable $params (mkEnsemble $members $weights $tolerance) $wnorm)
+                     (let* (($ratio (param complexityRatio))
+                            ($size (Map.length (getCTableMap $ctable)))
+                            ($seed (mkTree (mkNode AND) ()))
+                            ($seedBscore (scorePrecisionTree $seed $ctable $params (Weighted $weights)))
+                            ($seedCscore (getCscore $scorer $seed $ratio &bscoreCache))
+                            ($best (bestPossibleScore (mkBCScore $scorer)))
+                            ($worst (worstPossibleScore (mkBCScore $scorer)))
+                            ($minImprovement (minImprove $scorer))
+                            ($override (param bestScore))
+                            ($target (if (== (get-type $override) Number) $override $best))
+                            ($_ (set-param hcScoreImprovedThreshold $minImprovement))
+                            ($_ (autoscaleDiversity $best $worst)))
+                       ;; Classic subtracts one minimum improvement for both
+                       ;; the optimizer and the complete run.
+                       ((False (param fsAlgo) (mkTruthTableBScore $ratio $size $scorer) $itable)
+                        ((mkExemplar $seed (mkDemeId "1") $seedCscore $seedBscore))
+                        (- $target $minImprovement))))
+                    ($failure $failure)))))))
+           (Error pre "The exact-expert precision problem requires --boost=1"))))
+
 (= (problem-context) (problemContext))
 
 (= (problemContext)
@@ -226,22 +270,12 @@
                ($seedCscore (getActionCscore $tree (mkActionCtx $nTrials) $cpxPen &actionScoreCache))
                ($seedBscore (scoreActionTree $tree $nTrials &actionScoreCache))
                ($metaPop  ((mkExemplar $tree (mkDemeId "1") $seedCscore $seedBscore))))
-          ($ctx $metaPop (antBestScore $nTrials))))
-      ($other
+           ($ctx $metaPop (antBestScore $nTrials))))
+       (pre (precisionProblemContext))
+       ($other
         (let* (
                ($cpxPen           (param complexityRatio))
-               ($rawTable         (resolve-itable))
-               ($weightCol        (param score-weight))
-               ($hasWeight        (!= $weightCol ()))
-               ;; If weighted, compress with weight column and strip weight from input table
-               ;; Classic C++ Reference: moses/main/table-problems.cc#L125-L130
-               (($itable $scoringTable)
-                  (let (mkITable $cols $labs) $rawTable
-                    (if $hasWeight
-                        ((deleteColumn $weightCol $rawTable)
-                         (cTable $cols $labs $weightCol))
-                        ($rawTable
-                         (cTable $cols $labs ())))))
+                (($itable $scoringTable) (resolveBooleanTables))
                ($truthTableBScore (createTruthTableBScore $cpxPen $scoringTable))
                ;; Boosting adds training state around the same compressed table.
                ($scorer (if (param boost) (createAdaBoostScorer $scoringTable) $scoringTable))
@@ -323,18 +357,20 @@
         ;; the recursion, so we seed it once here before $problemContext
         ;; may invoke any scorer that depends on it.
         ($_  (set-param genCount $maxGen))
-        (($context $metaPop $bestPossibleScore) ($problemContext))
-        ($_ (println! (BestPossibleScore: $bestPossibleScore)))
-
-        ;; The scoring context is the only domain-specific input: selection,
-        ;; expansion, evaluation accounting, merge, termination, and
-        ;; finalization all pass through the same runMoses pipeline.
-        ($result (runMoses $maxGen $bestPossibleScore $metaPop 0 $nDeme
-                           $context $optimizer))
-        ($newR (List.map cleanedExemplar $result))
-        ($_ (cut)) ;; INFO: This gives few extra seconds performance gain. Do not remove.
+        ($setup ($problemContext))
       )
-      (FinalResult $newR)))
+      (case $setup
+        (((Error $source $message) $setup)
+         (($context $metaPop $bestPossibleScore)
+          (let* (($_ (println! (BestPossibleScore: $bestPossibleScore)))
+                 ;; The scoring context is the only domain-specific input.
+                 ($result (runMoses $maxGen $bestPossibleScore $metaPop 0 $nDeme
+                                    $context $optimizer)))
+            (if-error $result $result
+              (let* (($newR (List.map cleanedExemplar $result))
+                     ($_ (cut))) ;; Keep the shared result-path cut.
+                (FinalResult $newR)))))
+         ($failure $failure)))))
 
 ;; The table route (and --problem=ant).
 (= (moses-run) (mosesRunWith problemContext))

@@ -260,6 +260,11 @@
                           ((mkAdaBoostScorer $table $ensemble) $complexityRatio))
    (getCscore (mkAdaBoostScorer $table $ensemble) $tree
               $complexityRatio &bscoreCache))
+(= (scoreMaterializedTree $tree
+                          ((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $complexityRatio))
+   (getCscore (mkExactExpertScorer $table $activationParams $ensemble $wnorm) $tree
+              $complexityRatio &bscoreCache))
+
 ;; The action arm receives a tagged packed payload from the optimizer. A
 ;; numeric-headed tuple is interpreted as a partial application by PeTTa.
 (= (scoreMaterializedTree $tree (mkActionScoreContext $complexityRatio $nTrials))
@@ -487,7 +492,7 @@
 
 ;; (: hillClimbing (-> DemeSpace (TruthTableBScore $a) Instance $Scorer (Instance DemeSpace $state)))
 ;; The second slot of `mkParams` carries the arguments the chosen scorer needs:
-;;   applyComplexityBasedScore        -- ()
+;;   applyComplexityBasedScore        -- () or a precision run's raw target
 ;;   applyMutualInformationBasedScore -- ($miConfi $prePenalty $preMinActivation
 ;;                                        $preMaxActivation $prePositive $scorerType),
 ;;                                       or () to fall back to the defaults
@@ -502,10 +507,15 @@
             ($representation (getDemeRep $demeSpace))
             ($disc (getDiscMap $representation))
             (($cpxCoeff $size $iTable) (getTTableParams $tTableBscorer))
+            ;; Precision has a different score range from logical loss.
+            ;; The run supplies its classic precision target through mkParams.
+            ($targetScore (case $iTable
+                            (((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $scorerArgs)
+                             ($other 0))))
             ($_seedAttached
               (seedAttachedCandidateScores $demeSpace ($iTable $cpxCoeff)))
           )
-          (hillClimbing ((min (param maxDist) (List.length (second $centerInst))) (param minXoverNeighbors) 0)
+          (hillClimbing ((min (param maxDist) (List.length (second $centerInst))) (param minXoverNeighbors) $targetScore)
                         (False False False $centerInst 0 0 (worstCscore) (* -1 (pow-math 10 308)) 0 0 1)
                         $demeSpace
                         ($disc $cpxCoeff $size $iTable)
@@ -649,6 +659,7 @@
              ;; Compressed table (CTable) with sample weights
              ((mkCTable $map $labels $totalWeight) ($iTable $rowOCoeff))
              ((mkAdaBoostScorer $table $ensemble) ($iTable $rowOCoeff))
+             ((mkExactExpertScorer $table $activationParams $ensemble $wnorm) ($iTable $rowOCoeff))
              ($other (mkActionScoreContext $iTable $rowOCoeff)))))
         ($scoreBatch
           (if $isFeatureSelection

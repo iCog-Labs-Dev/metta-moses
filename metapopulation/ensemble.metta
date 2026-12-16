@@ -20,6 +20,25 @@
            (mkEnsemble () (List.repeat $size 1.0) (* (* 2.0 (pow-math 2 -23)) (sqrt-math $size))))
          (Error AdaBoost "AdaBoost requires unique Boolean rows with unit weights"))))
 
+;; (: ExactExpertScorer (-> $a Type))
+;; (: mkExactExpertScorer (-> (CTable $a) Expression (Ensemble $a) Number (ExactExpertScorer $a)))
+;; Classic: precision_bscore constructor and reset_weights, then ensemble constructor.
+;; The CTable comes from the Boolean table route. Unlike AdaBoost, precision
+;; uses both outcome totals, including patterns that occur more than once.
+(= (createExactExpertScorer (mkCTable $map $labels $totalWeight) ($minAct $maxAct $pressure))
+   (let* (($minBound (clamp $minAct 0.0 1.0))
+          ($maxBound (clamp $maxAct 0.0 1.0))
+          ($size (Map.length $map)))
+     (if (< $pressure 0.0)
+         (Error $pressure "activation pressure must be non-negative")
+         (if (and (> $pressure 0.0) (or (<= $minBound 0.0) (> $minBound $maxBound)))
+             (Error ($minBound $maxBound)
+               "Precision scorer, invalid activation bounds. The minimum activation must be greater than zero, and the maximum activation must be greater than or equal to the minimum activation.")
+             (mkExactExpertScorer (mkCTable $map $labels $totalWeight)
+               ($minBound $maxBound $pressure)
+               (mkEnsemble () (List.repeat $size 1.0) (* (* 2.0 (pow-math 2 -23)) (sqrt-math $size)))
+               1.0)))))
+
 ;; Promote up to $limit candidates from one expansion. Classic: ensemble.cc, ensemble::add_adaboost.
 ;; Rank by stored raw score. Recompute the chosen candidate's error with the current row weights.
 ;; Later promotions use the same batch scores for ranking and the latest weights for error.
@@ -101,5 +120,61 @@
           ($tree (getAdaBoostTree $members))
           ($bscore (scoreTree $table $tree &bscoreCache))
          )
+     (mkExemplar $tree (mkDemeId "ensemble")
+       (getEnsembleCscore $members $bscore $complexityRatio) $bscore)))
+
+;; Classic: ensemble::add_expert, exact branch. Walk the retained batch in
+;; its existing order. A rejected candidate does not count toward the limit.
+(= (addExactExperts $scorer () $limit $expAlpha) $scorer)
+(= (addExactExperts (mkExactExpertScorer $table $activationParams
+                        (mkEnsemble $members $weights $tolerance) $wnorm)
+                    (cons $candidate $rest) $limit $expAlpha)
+   (let* (($scorer (mkExactExpertScorer $table $activationParams
+                      (mkEnsemble $members $weights $tolerance) $wnorm))
+          ($tree (getExemplarTree $candidate))
+          ($error (getExactExpertError $scorer $tree)))
+     (if (or (< (+ $error $tolerance) 0.0) (> (- $error $tolerance) 1.0))
+         (Error $error "boosting score out of range")
+         (if (> $error $tolerance)
+             (addExactExperts $scorer $rest $limit $expAlpha)
+             (let* (((mkBScore $entries) (scorePrecisionTree $tree $table $activationParams Flat))
+                    ($patternScores (List.takeN (Map.length (getCTableMap $table)) $entries))
+                    ($inverse (/ 1.0 $expAlpha))
+                    ;; Use the accepted tree alone. The final vector slots
+                    ;; hold offsets and penalties, not pattern selections.
+                    ($factors (map-atom $patternScores $score
+                                (if (> $score 0.0) $inverse $expAlpha))))
+               (case (updatePrecisionWeights $weights $wnorm $factors)
+                 ((($updatedWeights $updatedNorm)
+                   (let* (($updatedMembers
+                           (if (any (map-atom $members (mkEnsembleMember $member $weight)
+                                      (== (getExemplarTree $member) $tree)))
+                               $members
+                               (List.append (mkEnsembleMember $candidate 1.0) $members)))
+                          ($updatedScorer (mkExactExpertScorer $table $activationParams
+                                            (mkEnsemble $updatedMembers $updatedWeights $tolerance)
+                                            $updatedNorm)))
+                     (if (<= $limit 1)
+                         $updatedScorer
+                         (addExactExperts $updatedScorer $rest (- $limit 1) $expAlpha))))
+                  ($failure $failure))))))))
+
+;; Classic: ensemble::get_exact_tree. A single expert is already the model.
+;; An empty OR selects nothing. Additional experts extend the selected set.
+(= (getExactExpertTree ((mkEnsembleMember $candidate $weight)))
+   (getExemplarTree $candidate))
+(= (getExactExpertTree ())
+   (mkTree (mkNode OR) ()))
+(= (getExactExpertTree (cons $first (cons $second $rest)))
+   (mkTree (mkNode OR)
+     (map-atom (cons $first (cons $second $rest)) (mkEnsembleMember $candidate $weight)
+       (getExemplarTree $candidate))))
+
+;; Report the flat precision of the model, including its activation penalty.
+;; All exact experts have unit member weight, so complexity is their rounded mean.
+(= (getExactExpertModel (mkExactExpertScorer $table $activationParams
+                         (mkEnsemble $members $weights $tolerance) $wnorm) $complexityRatio)
+   (let* (($tree (getExactExpertTree $members))
+          ($bscore (scorePrecisionTree $tree $table $activationParams Flat)))
      (mkExemplar $tree (mkDemeId "ensemble")
        (getEnsembleCscore $members $bscore $complexityRatio) $bscore)))

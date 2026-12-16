@@ -3,6 +3,9 @@
 !(import! &self ../../utilities/map)
 !(import! &self ../../utilities/ordered-multimap)
 !(import! &self ../../feature-selection/feature-selection-helpers)
+!(import! &self ../../scoring/cacheSpace)
+!(import! &self ../../scoring/fitness)
+!(import! &self ../../scoring/boolean-ops)
 !(import! &self ../../scoring/precision-bscore)
 
 (= (andTable) 
@@ -191,3 +194,35 @@
 !(assertEqual
     (preScorer (0 1) (weightedPrecisionTable) 1.0 0.5 1.0 True 100.0 Weight)
     0.7142857142857143)
+
+;; Classic precision_bscore::do_score. A selects masses 4 and 2 with
+;; contributions +1 and -1. The skipped pattern keeps its own zero entry.
+(= (precisionSelectionTable)
+   (mkCTable (((True False) (3 1)) ((True True) (0 2)) ((False True) (2 0))) (A B Output) 8))
+
+!(assertEqual
+   (scorePrecisionTree (mkTree (mkNode A) ()) (precisionSelectionTable) (0.25 1.0 1.0) Flat)
+   (mkBScore ((/ 1.0 6.0) (/ -1.0 6.0) 0.0 0.5 0.0)))
+
+;; Weighted selected mass is 2 * 4 + 1 * 2. Weight multiplication of the
+;; stored entries is deferred until sumBScore.
+!(assertEqual
+   (scorePrecisionTree (mkTree (mkNode A) ()) (precisionSelectionTable)
+     (0.25 1.0 1.0) (Weighted (2.0 1.0 1.0)))
+   (mkBScore (0.1 -0.1 0.0 0.5)))
+
+;; The empty AND seed is the unselected case in classic precision scoring.
+!(assertEqual
+   (scorePrecisionTree (mkTree (mkNode AND) ()) (precisionSelectionTable)
+     (0.25 1.0 1.0) (Weighted (1.0 1.0 1.0)))
+   (mkBScore (0.0 0.0 0.0 0.0)))
+
+;; Follow two updates to cover both the factor threshold and the saved wnorm.
+!(assertEqual
+   (let ($weights $wnorm) (updatePrecisionWeights (1.0 1.0) 1.0 (0.5 2.0))
+     (updatePrecisionWeights $weights $wnorm (0.5 2.0)))
+   ((0.4 1.6) 0.625))
+
+!(assertEqual
+   (updatePrecisionWeights (1.0 1.0) 1.0 (0.5))
+   (Error (0.5) "Unexpected size of weight array!"))

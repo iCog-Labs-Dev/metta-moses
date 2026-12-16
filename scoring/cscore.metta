@@ -41,6 +41,15 @@
      (if-error $bscore (worstCscore)
        (penalizedCscore (sumBScore $bscore $weights) (treeComplexity $tree) $complexityRatio))))
 
+;; The precision vector has a weighted divisor. sumBScore applies the
+;; matching training weights to its pattern entries and adds the offset as-is.
+(= (getCscore (mkExactExpertScorer $table $activationParams
+                (mkEnsemble $members $weights $tolerance) $wnorm)
+              $tree $complexityRatio $scoreSpace)
+   (let $bscore (scorePrecisionTree $tree $table $activationParams (Weighted $weights))
+     (if-error $bscore (worstCscore)
+       (penalizedCscore (sumBScore $bscore $weights) (treeComplexity $tree) $complexityRatio))))
+
 ;; Keep the existing penalties and recompute the penalized score from the new raw score.
 ;; Matches composite_score::set_score in classic.
 (= (setRawScore (mkCscore $raw $complexity $complexityPenalty $diversityPenalty $penalizedScore) $score)
