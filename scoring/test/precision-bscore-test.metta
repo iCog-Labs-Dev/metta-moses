@@ -3,6 +3,7 @@
 !(import! &self ../../utilities/map)
 !(import! &self ../../utilities/ordered-multimap)
 !(import! &self ../../feature-selection/feature-selection-helpers)
+!(import! &self ../../scoring/fitness)
 !(import! &self ../../scoring/precision-bscore)
 
 (= (andTable) 

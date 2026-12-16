@@ -7,8 +7,24 @@
 ;; data tables, but that is not implemented here.
 
 
+;; CountRow: Updates pattern (pos neg) weights in $acc for one transposed row ($w $target . $inputPattern).
+(= (countRow $row $acc)
+   (let* (
+         ($w (car-atom $row))
+         ($rest (cdr-atom $row))
+         ($targetVal (car-atom $rest))
+         ($inputPattern (cdr-atom $rest))
+         (($pos $neg) (if (Map.contains $inputPattern $acc)
+                        (Map.getByKey $inputPattern $acc)
+                        (0 0)))
+         ($newCounts (if $targetVal
+                        ((+ $pos $w) $neg)
+                        ($pos (+ $neg $w))))
+         )
+     (Map.insert ($inputPattern $newCounts) $acc == ==)))
+
 ;; CountTable: Counts positive (pos) and negative (neg) pattern weights across
-;; column-major lists in one linear pass via car-atom / cdr-atom.
+;; column-major lists by transposing columns into rows and folding with countRow.
 ;; 
 ;; Input:
 ;;   $inputCols: List of input feature columns
@@ -27,24 +43,12 @@
    (if (== $targetCol ())
        $acc
        (let* (
-             ($inputPattern (map-atom $inputCols $col (car-atom $col)))
-             ($restInputCols (map-atom $inputCols $col (cdr-atom $col)))
-             ($targetVal (car-atom $targetCol))
-             ($restTarget (cdr-atom $targetCol))
-             (($w $restW) (if (== $weights ())
-                              (1 ())
-                              ((car-atom $weights) (cdr-atom $weights))))
-
-             (($pos $neg) (if (Map.contains $inputPattern $acc)
-                            (Map.getByKey $inputPattern $acc)
-                            (0 0)))
-
-             ($newCounts (if $targetVal
-                            ((+ $pos $w) $neg)
-                            ($pos (+ $neg $w))))
-             ($newAcc (Map.insert ($inputPattern $newCounts) $acc == ==))
+             ($wCol (if (== $weights ())
+                        (List.repeat (size-atom $targetCol) 1)
+                        $weights))
+             ($rows (transposeCols (cons $wCol (cons $targetCol $inputCols))))
              )
-          (countTable $restInputCols $restTarget $restW $newAcc))))
+         (foldl-atom $rows $acc $curAcc $row (countRow $row $curAcc)))))
 
 ;; Delete a column by name from a table, matching classic C++ ITable::delete_column
 ;; Reference: moses/comboreduct/table/table.cc#L274-L296 (ITable::delete_column)
