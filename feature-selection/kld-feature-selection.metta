@@ -326,24 +326,13 @@
     )
     (scoreAllFeaturesHelper $candidateCols $candidateLabels $targetCol $mode 0)))
 
-;; Insert scored feature entry in descending order of score
-(= (insertDescending $entry ()) (cons $entry ()))
-(= (insertDescending ($lbl $idx $score) (cons ($hLbl $hIdx $hScore) $t))
-    (if (>= $score $hScore)
-        (cons ($lbl $idx $score) (cons ($hLbl $hIdx $hScore) $t))
-        (cons ($hLbl $hIdx $hScore) (insertDescending ($lbl $idx $score) $t))))
+(= (scoreGreater ($lbl1 $idx1 $score1) ($lbl2 $idx2 $score2)) (> $score1 $score2))
 
-(= (sortScoredDescending ()) ())
-(= (sortScoredDescending (cons $x $xs))
-    (insertDescending $x (sortScoredDescending $xs)))
-
-;; kldSelectTopFeatures: Full selection returning top-k feature indices
 (= (kldSelectTopFeatures (mkITable $table $labels) $th $numDesired $mode)
     (let* (
         ($scored (kldScoreAllFeatures (mkITable $table $labels) $mode))
         ($filtered (filter-atom $scored ($lbl $idx $score) (and (!= $score -999999.0) (>= $score $th))))
-        ($sorted (sortScoredDescending $filtered))
-        ($top (List.takeN $numDesired $sorted))
+        ($top (List.takeN $numDesired (List.sort $filtered scoreGreater)))
     )
     (map-atom $top ($lbl $idx $score) $idx)))
 
