@@ -94,33 +94,28 @@
 ;; Evaluates: sum log(delta_p / delta_q)
 ;; where:
 ;;   delta_q = (p_s / q_s) * n_duplicates / (q_x - q_x_pre)
-(= (legacySumTerms () $qList $qxPre $pS $qS $xVeryLast) 0.0)
-(= (legacySumTerms (cons ($px $c $deltaP) $pRest) $qList $qxPre $pS $qS $xVeryLast)
+;; classic KLDS::next: one log(delta_p / delta_q) term
+(= (kldNext $weighted ($sum $qList $qxPre) ($px $c $deltaP) $pS $qS $xVeryLast)
     (let ($currQx $currQxPre $nDup $remQ) (advanceQBracket $px $qList $qxPre $xVeryLast)
         (let* (
             ($deltaQx (- $currQx $currQxPre))
             ($safeDeltaQx (if (<= $deltaQx 0.0) 0.000001 $deltaQx))
             ($deltaQ (/ (* (/ $pS $qS) $nDup) $safeDeltaQx))
             ($ratio (if (<= $deltaQ 0.0) 1.0 (/ $deltaP $deltaQ)))
-            ($term (kldLn $ratio))
-            ($restSum (legacySumTerms $pRest $remQ $currQxPre $pS $qS $xVeryLast))
+            ($term (* (if $weighted $c 1.0) (kldLn $ratio)))
         )
-        (+ $term $restSum))))
+        ((+ $sum $term) $remQ $currQxPre))))
 
-;; Weighted sum: weights each log contribution by count c(p_x)
-;; Implements improvement option: E_P[log(P/Q)]
-(= (weightedSumTerms () $qList $qxPre $pS $qS $xVeryLast) 0.0)
-(= (weightedSumTerms (cons ($px $c $deltaP) $pRest) $qList $qxPre $pS $qS $xVeryLast)
-    (let ($currQx $currQxPre $nDup $remQ) (advanceQBracket $px $qList $qxPre $xVeryLast)
-        (let* (
-            ($deltaQx (- $currQx $currQxPre))
-            ($safeDeltaQx (if (<= $deltaQx 0.0) 0.000001 $deltaQx))
-            ($deltaQ (/ (* (/ $pS $qS) $nDup) $safeDeltaQx))
-            ($ratio (if (<= $deltaQ 0.0) 1.0 (/ $deltaP $deltaQ)))
-            ($term (* $c (kldLn $ratio)))
-            ($restSum (weightedSumTerms $pRest $remQ $currQxPre $pS $qS $xVeryLast))
-        )
-        (+ $term $restSum))))
+;; classic KLDS::operator(): sum of kldNext over the distinct P points
+(= (legacySumTerms $pEst $qList $qxPre $pS $qS $xVeryLast)
+    (let ($sum $q $pre)
+        (foldl-atom $pEst (0.0 $qList $qxPre) $acc $p (kldNext False $acc $p $pS $qS $xVeryLast))
+        $sum))
+
+(= (weightedSumTerms $pEst $qList $qxPre $pS $qS $xVeryLast)
+    (let ($sum $q $pre)
+        (foldl-atom $pEst (0.0 $qList $qxPre) $acc $p (kldNext True $acc $p $pS $qS $xVeryLast))
+        $sum))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Section 3: Input Validation and Score Computation Pipelines
