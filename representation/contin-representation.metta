@@ -47,12 +47,12 @@
    (case $tree
      (
       ((mkTree (mkNode $value) $children)
-       (if (== (get-type $value) Number)
-           (if (and (== $children ()) (isFiniteNumber $value))
-               (mkContinBuild (mkTree (mkCTK (mkContinSpec $value $step $exp $depth) $start) ())
-                 (continRawSlice (mkNodeId $path) 0 $depth) (+ $start $depth))
-               (mkCEvalError "InvalidConstant"))
-           (continBuildNode $value (continBuildChildren $children $path 1 $start $step $exp $depth () ()))))
+        (if (== (get-type $value) Number)
+            (if (and (== $children ()) (isFiniteNumber $value))
+                (mkContinBuild (mkTree (mkCTK (mkContinSpec $value $step $exp $depth) $start) ())
+                  (continRawSlice (mkNodeId $path) 0 $depth) (+ $start $depth))
+                (mkCEvalError "InvalidConstant"))
+            (continBuildNode $value (continBuildChildren $children $path 1 $start $step $exp $depth () ()))))
       ($bad (mkCEvalError "InvalidTree")))))
 
 ;;    $tree: numeric AST;
