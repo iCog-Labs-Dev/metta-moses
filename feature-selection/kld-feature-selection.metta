@@ -234,13 +234,9 @@
                       (if (< $rawBin 0) 0 $rawBin))))))
 
 ;; Map paired row values (xs, ys) into joint bin pairs: (cons (bx by) ...)
-(= (mapToBinPairs () () $minX $maxX $minY $maxY $numBins) ())
-(= (mapToBinPairs (cons $x $xs) (cons $y $ys) $minX $maxX $minY $maxY $numBins)
-    (let* (
-        ($bx (continuousToBin $x $minX $maxX $numBins))
-        ($by (continuousToBin $y $minY $maxY $numBins))
-    )
-    (cons ($bx $by) (mapToBinPairs $xs $ys $minX $maxX $minY $maxY $numBins))))
+(= (mapToBinPairs $xs $ys $minX $maxX $minY $maxY $numBins)
+   (map-atom (List.zip $xs $ys) ($x $y)
+     ((continuousToBin $x $minX $maxX $numBins) (continuousToBin $y $minY $maxY $numBins))))
 
 ;; Count occurrences in a list of items using associative accumulator
 (= (countOccurrences () $acc) $acc)
