@@ -14,6 +14,7 @@ failures are loud and locatable.
 """
 
 import csv
+import math
 
 BOOLEAN_LITERALS = {
     "true":  "True",
@@ -37,6 +38,28 @@ def _to_bool_literal(cell, row_num, col_name):
         .format(row=row_num, col=col_name, cell=cell)
     )
 
+def _is_number_not_bool(cell):
+    s = cell.strip().lower()
+    if s in BOOLEAN_LITERALS:
+        return False
+    try:
+        return math.isfinite(float(s))
+    except ValueError:
+        return False
+
+
+def _to_weight_literal(cell, row_num, col_name):
+    try:
+        val = float(cell.strip())
+    except ValueError:
+        val = float("nan")
+    if math.isfinite(val):
+        return str(val)
+    raise ValueError(
+        "row {row}, column {col!r}: cannot parse {cell!r} as numeric weight."
+        .format(row=row_num, col=col_name, cell=cell)
+    )
+
 
 def _expr_list(items):
     """Render items as the expression-list shape MeTTa code consumes."""
@@ -46,21 +69,24 @@ def _expr_list(items):
     return "({})".format(" ".join(items))
 
 
-def load_boolean_table(path, target_feature=""):
-    """Read `path` as CSV, validate every cell as boolean, move the target
-    column to the end (MeTTa convention), and return an `(mkITable ...)`
-    S-expression string.
+def load_boolean_table(path, target_feature="", weight_column=""):
+    """Read `path` as CSV, validate cells, place the optional weight column
+    second-to-last and the target column last, and return an `(mkITable ...)`
+    S-expression string which the caller `parse`s back into a MeTTa term.
 
     Args:
         path: filesystem path to the CSV (relative paths resolved against the
               current process working directory).
         target_feature: header name of the output column. Empty/None means
               "use the last column as-is".
+        weight_column: optional header name of the numeric weight column. When
+              unset, any single non-target column containing non-boolean
+              numeric values is inferred as the weight column.
 
     Raises:
         FileNotFoundError: if the path doesn't exist.
-        ValueError: on empty file, mis-shaped row, unknown target column, or
-                    any cell that isn't a recognized boolean literal.
+        ValueError: on empty file, mis-shaped row, unknown target/weight column,
+                    multiple inferred numeric columns, or invalid cell value.
     """
     with open(path) as f:
         rows = list(csv.reader(f))
@@ -86,7 +112,37 @@ def load_boolean_table(path, target_feature=""):
         target_idx = labels.index(target_feature)
         target_name = target_feature
 
-    new_labels = [l for i, l in enumerate(labels) if i != target_idx]
+    if weight_column not in ("", None, []):
+        if weight_column not in labels:
+            raise ValueError(
+                "weight column {wc!r} not found in columns {labels}".format(
+                    wc=weight_column, labels=labels
+                )
+            )
+        weight_idx = labels.index(weight_column)
+        if weight_idx == target_idx:
+            raise ValueError(
+                "weight column {wc!r} cannot be the same as target feature".format(
+                    wc=weight_column
+                )
+            )
+    else:
+        numeric_cols = [
+            i for i in range(len(labels))
+            if i != target_idx
+            and any(len(row) == len(labels) and _is_number_not_bool(row[i]) for row in body)
+        ]
+        if len(numeric_cols) > 1:
+            raise ValueError(
+                "multiple numeric columns found {cols}; specify one with --scoreWeight".format(
+                    cols=[labels[i] for i in numeric_cols]
+                )
+            )
+        weight_idx = numeric_cols[0] if numeric_cols else None
+
+    new_labels = [l for i, l in enumerate(labels) if i not in (target_idx, weight_idx)]
+    if weight_idx is not None:
+        new_labels.append(labels[weight_idx])
     new_labels.append(target_name)
 
     # Type-check every cell upfront and build a column-major table.
@@ -101,13 +157,17 @@ def load_boolean_table(path, target_feature=""):
                 )
             )
 
-        bools = [
+        cells = [
+            _to_weight_literal(row[i], r_num, labels[i])
+            if i == weight_idx else
             _to_bool_literal(row[i], r_num, labels[i])
             for i in range(num_columns)
         ]
 
-        reordered = [b for i, b in enumerate(bools) if i != target_idx]
-        reordered.append(bools[target_idx])
+        reordered = [b for i, b in enumerate(cells) if i not in (target_idx, weight_idx)]
+        if weight_idx is not None:
+            reordered.append(cells[weight_idx])
+        reordered.append(cells[target_idx])
 
         for col_idx, value in enumerate(reordered):
             validated_columns[col_idx].append(value)
