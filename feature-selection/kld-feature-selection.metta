@@ -94,33 +94,28 @@
 ;; Evaluates: sum log(delta_p / delta_q)
 ;; where:
 ;;   delta_q = (p_s / q_s) * n_duplicates / (q_x - q_x_pre)
-(= (legacySumTerms () $qList $qxPre $pS $qS $xVeryLast) 0.0)
-(= (legacySumTerms (cons ($px $c $deltaP) $pRest) $qList $qxPre $pS $qS $xVeryLast)
+;; classic KLDS::next: one log(delta_p / delta_q) term
+(= (kldNext $weighted ($sum $qList $qxPre) ($px $c $deltaP) $pS $qS $xVeryLast)
     (let ($currQx $currQxPre $nDup $remQ) (advanceQBracket $px $qList $qxPre $xVeryLast)
         (let* (
             ($deltaQx (- $currQx $currQxPre))
             ($safeDeltaQx (if (<= $deltaQx 0.0) 0.000001 $deltaQx))
             ($deltaQ (/ (* (/ $pS $qS) $nDup) $safeDeltaQx))
             ($ratio (if (<= $deltaQ 0.0) 1.0 (/ $deltaP $deltaQ)))
-            ($term (kldLn $ratio))
-            ($restSum (legacySumTerms $pRest $remQ $currQxPre $pS $qS $xVeryLast))
+            ($term (* (if $weighted $c 1.0) (kldLn $ratio)))
         )
-        (+ $term $restSum))))
+        ((+ $sum $term) $remQ $currQxPre))))
 
-;; Weighted sum: weights each log contribution by count c(p_x)
-;; Implements improvement option: E_P[log(P/Q)]
-(= (weightedSumTerms () $qList $qxPre $pS $qS $xVeryLast) 0.0)
-(= (weightedSumTerms (cons ($px $c $deltaP) $pRest) $qList $qxPre $pS $qS $xVeryLast)
-    (let ($currQx $currQxPre $nDup $remQ) (advanceQBracket $px $qList $qxPre $xVeryLast)
-        (let* (
-            ($deltaQx (- $currQx $currQxPre))
-            ($safeDeltaQx (if (<= $deltaQx 0.0) 0.000001 $deltaQx))
-            ($deltaQ (/ (* (/ $pS $qS) $nDup) $safeDeltaQx))
-            ($ratio (if (<= $deltaQ 0.0) 1.0 (/ $deltaP $deltaQ)))
-            ($term (* $c (kldLn $ratio)))
-            ($restSum (weightedSumTerms $pRest $remQ $currQxPre $pS $qS $xVeryLast))
-        )
-        (+ $term $restSum))))
+;; classic KLDS::operator(): sum of kldNext over the distinct P points
+(= (legacySumTerms $pEst $qList $qxPre $pS $qS $xVeryLast)
+    (let ($sum $q $pre)
+        (foldl-atom $pEst (0.0 $qList $qxPre) $acc $p (kldNext False $acc $p $pS $qS $xVeryLast))
+        $sum))
+
+(= (weightedSumTerms $pEst $qList $qxPre $pS $qS $xVeryLast)
+    (let ($sum $q $pre)
+        (foldl-atom $pEst (0.0 $qList $qxPre) $acc $p (kldNext True $acc $p $pS $qS $xVeryLast))
+        $sum))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Section 3: Input Validation and Score Computation Pipelines
@@ -234,13 +229,9 @@
                       (if (< $rawBin 0) 0 $rawBin))))))
 
 ;; Map paired row values (xs, ys) into joint bin pairs: (cons (bx by) ...)
-(= (mapToBinPairs () () $minX $maxX $minY $maxY $numBins) ())
-(= (mapToBinPairs (cons $x $xs) (cons $y $ys) $minX $maxX $minY $maxY $numBins)
-    (let* (
-        ($bx (continuousToBin $x $minX $maxX $numBins))
-        ($by (continuousToBin $y $minY $maxY $numBins))
-    )
-    (cons ($bx $by) (mapToBinPairs $xs $ys $minX $maxX $minY $maxY $numBins))))
+(= (mapToBinPairs $xs $ys $minX $maxX $minY $maxY $numBins)
+   (map-atom (List.zip $xs $ys) ($x $y)
+     ((continuousToBin $x $minX $maxX $numBins) (continuousToBin $y $minY $maxY $numBins))))
 
 ;; Count occurrences in a list of items using associative accumulator
 (= (countOccurrences () $acc) $acc)
@@ -267,36 +258,18 @@
     (foldl-atom $counts 0.0 $acc ($k $c)
         (if (== $k $targetKey) $c $acc)))
 
-;; Compute I(X; Y) = sum_{x,y} p(x, y) * log(p(x,y) / (p(x) * p(y)))
-(= (computeMiSum () $xCounts $yCounts $nTotal) 0.0)
-(= (computeMiSum (cons (($bx $by) $jointC) $rest) $xCounts $yCounts $nTotal)
-    (let* (
-        ($cx (lookupCount $bx $xCounts))
-        ($cy (lookupCount $by $yCounts))
-        ($pxy (/ $jointC $nTotal))
-        ($px (/ $cx $nTotal))
-        ($py (/ $cy $nTotal))
-        ($denom (* $px $py))
-        ($ratio (if (<= $denom 0.0) 1.0 (/ $pxy $denom)))
-        ($term (* $pxy (kldLn $ratio)))
-        ($restSum (computeMiSum $rest $xCounts $yCounts $nTotal))
-    )
-    (+ $term $restSum)))
-
-;; Binned mutual information feature score for continuous paired columns
 (= (rawBinnedMiScore $xs $ys $numBins)
-    (let* (
-        ($minX (min-atom $xs))
-        ($maxX (max-atom $xs))
-        ($minY (min-atom $ys))
-        ($maxY (max-atom $ys))
-        ($nTotal (size-atom $xs))
-        ($binPairs (mapToBinPairs $xs $ys $minX $maxX $minY $maxY $numBins))
-        ($jointCounts (countOccurrences $binPairs ()))
-        ($xCounts (extractMarginalCounts $jointCounts True ()))
-        ($yCounts (extractMarginalCounts $jointCounts False ()))
-    )
-    (computeMiSum $jointCounts $xCounts $yCounts $nTotal)))
+   (let* (($nTotal (size-atom $xs))
+          ($binPairs (mapToBinPairs $xs $ys (min-atom $xs) (max-atom $xs) (min-atom $ys) (max-atom $ys) $numBins))
+          ($jointCounts (List.uniqueValuesCount $binPairs ()))
+          ($xCounts (List.uniqueValuesCount (map-atom $binPairs ($bx $by) $bx) ()))
+          ($yCounts (List.uniqueValuesCount (map-atom $binPairs ($bx $by) $by) ())))
+     (foldl-atom $jointCounts 0.0 $acc (($bx $by) $c)
+       (+ $acc (miTerm $c (lookupCount $bx $xCounts) (lookupCount $by $yCounts) $nTotal)))))
+
+(= (miTerm $jointC $cx $cy $n)
+   (let $pxy (/ $jointC $n)
+     (* $pxy (kldLn (/ $pxy (* (/ $cx $n) (/ $cy $n)))))))
 
 (= (binnedMiScore $xs $ys $numBins)
     (if (validateColumnPair $xs $ys)
@@ -348,24 +321,13 @@
     )
     (scoreAllFeaturesHelper $candidateCols $candidateLabels $targetCol $mode 0)))
 
-;; Insert scored feature entry in descending order of score
-(= (insertDescending $entry ()) (cons $entry ()))
-(= (insertDescending ($lbl $idx $score) (cons ($hLbl $hIdx $hScore) $t))
-    (if (>= $score $hScore)
-        (cons ($lbl $idx $score) (cons ($hLbl $hIdx $hScore) $t))
-        (cons ($hLbl $hIdx $hScore) (insertDescending ($lbl $idx $score) $t))))
+(= (scoreGreater ($lbl1 $idx1 $score1) ($lbl2 $idx2 $score2)) (> $score1 $score2))
 
-(= (sortScoredDescending ()) ())
-(= (sortScoredDescending (cons $x $xs))
-    (insertDescending $x (sortScoredDescending $xs)))
-
-;; kldSelectTopFeatures: Full selection returning top-k feature indices
 (= (kldSelectTopFeatures (mkITable $table $labels) $th $numDesired $mode)
     (let* (
         ($scored (kldScoreAllFeatures (mkITable $table $labels) $mode))
         ($filtered (filter-atom $scored ($lbl $idx $score) (and (!= $score -999999.0) (>= $score $th))))
-        ($sorted (sortScoredDescending $filtered))
-        ($top (List.takeN $numDesired $sorted))
+        ($top (List.takeN $numDesired (List.sort $filtered scoreGreater)))
     )
     (map-atom $top ($lbl $idx $score) $idx)))
 

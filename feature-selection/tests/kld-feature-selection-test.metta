@@ -2,8 +2,8 @@
 ;; Unit & Compatibility Tests for KLD Feature Selector
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-!(import! &self ../../utilities/list-methods)
 !(import! &self ../../utilities/general-helpers)
+!(import! &self ../../utilities/list-methods)
 !(import! &self ../../parameters/registry)
 !(import! &self ../../parameters/defaults)
 !(import! &self ../feature-selection-helpers)
