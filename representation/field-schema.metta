@@ -1,7 +1,31 @@
-;; Step 5. Load contin-representation first. Derived metadata, never a second
-;; authoritative copy of CTK specs. Schema rows:
+;; Build and validate field metadata from an annotated representation.
+;; Load contin-representation first. Schema rows:
 ;; (mkField index cardinality default owner kind offset start spec)
 ;; kind = continuous | discrete; discrete fields use offset=0,start=index,spec=().
+
+(: Field Type)
+(: mkField (-> Number Number Number Atom Atom Number Number Atom Field))
+(: FieldSchema Type)
+(: mkFieldSchema (-> (List Field) FieldSchema))
+(: DiscreteOwner Type)
+(: mkDiscreteOwner (-> Number DiscreteOwner))
+(: FieldActivation Type)
+(: alwaysActive FieldActivation)
+(: afterNonStop (-> Number Number FieldActivation))
+(: FieldObservation Type)
+(: mkActiveField (-> Number Number FieldObservation))
+(: mkInactiveField (-> Number FieldObservation))
+(: ContinOwner Type)
+(: mkContinOwner (-> NodeId ContinSpec Number ContinOwner))
+(: ContinOwners Type)
+(: mkContinOwners (-> (List ContinOwner) ContinOwners))
+(: ContinMaterializedChildren Type)
+(: mkContinMaterializedChildren (-> (List Atom) Number (List Number) ContinMaterializedChildren))
+(: ContinMaterializedTree Type)
+(: mkContinMaterializedTree (-> Atom Number (List Number) ContinMaterializedTree))
+(: ContinTreeIndex Type)
+(: mkContinTreeIndex (-> Number ContinTreeIndex))
+(: mkContinNoTreeIndex ContinTreeIndex)
 ;; Returns the flat-vector index assigned to one schema field.
 ;;   $field: mkField row. Returns its zero-based flat coordinate index.
 
@@ -302,8 +326,7 @@
 ;;   $fields: ordered schema rows for which defaults are requested.
 ;;   Returns a value list containing each row's declared default category.
 
-(= (fieldDefaults $fields)
-   (case $fields ((() ()) ((cons $field $rest) (cons (fieldDefault $field) (fieldDefaults $rest))))))
+(= (fieldDefaults $fields) (List.map fieldDefault $fields))
 
 ;;   $schema: field schema to validate and initialize.
 ;;   Returns an mkInst of declared defaults, or InvalidFieldSchema.

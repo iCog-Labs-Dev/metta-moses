@@ -1,5 +1,5 @@
-;; Step 5: annotate constants in an ALREADY BUILT numeric AST, without affine
-;; canonization/reduction (Step 6). Load contin-spec/stepper first.
+;; Annotate numeric constant leaves and build their raw trit fields.
+;; Load contin-spec and contin-stepper first.
 ;; Shape: (mkRep (mkKbMap (mkDscMp entries)) annotatedTree).
 ;; A knob leaf is (mkTree (mkCTK spec startIndex) ()).
 ;; Owners are canonical NodeId paths: root (), children 1,2,... recursively.
@@ -7,22 +7,20 @@
 ;;   $owner: stable NodeId assigned to a constant; $offset: current trit offset;
 ;;   $depth: number of trits allocated. Returns raw-map entries for the remaining slice.
 
+(: ContinBuild Type)
+(: mkContinBuild (-> Atom (List Atom) Number ContinBuild))
+
 (= (continRawSlice $owner $offset $depth)
    (if (== $offset $depth)
        ()
        (cons ((mkDiscSpec 3) (mkContinTritField $owner $offset))
              (continRawSlice $owner (+ $offset 1) $depth))))
 
-;; Prepends a forward list to a reversed accumulator.
-(= (continReversePrepend () $acc) $acc)
-(= (continReversePrepend (cons $head $tail) $acc)
-   (continReversePrepend $tail (cons $head $acc)))
-
 (= (continBuildNext (mkCEvalError $reason) $rest $path $index $step $exp $depth $treesRev $fieldsRev)
    (mkCEvalError $reason))
 (= (continBuildNext (mkContinBuild $tree $fields $next) $rest $path $index $step $exp $depth $treesRev $fieldsRev)
      (continBuildChildren $rest $path (+ $index 1) $next $step $exp $depth
-       (cons $tree $treesRev) (continReversePrepend $fields $fieldsRev)))
+       (cons $tree $treesRev) (List.foldl cons-atom $fieldsRev $fields)))
 
 ;; Walk siblings in tree order. Reverse accumulators avoid copying prefixes.
 (= (continBuildChildren $children $path $childIndex $start $step $exp $depth $treesRev $fieldsRev)
