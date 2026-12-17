@@ -1,8 +1,6 @@
 ;; ==============================================================================
 ;; Module: representation/contin-spec.metta
-;; Purpose: Continuous Knob Specification and Raw Trit Field Definitions
-;;
-;; Records frozen in Step 1; production validation/decoding/schema in Step 5.
+;; Purpose: continuous knob specifications and raw trit fields
 ;;
 ;; Reference (commit f88ccd3279f3dd853e8c23103be5376a0e7eafc1):
 ;;   - moses/moses/representation/field_set.h
@@ -10,37 +8,6 @@
 ;;       struct contin_stepper (L233-275) — left/right state machine
 ;;   - moses/moses/representation/knobs.h — knob attachment
 ;;   - moses/moses/main/problem-params.cc — production defaults
-;;
-;; CONCEPTS:
-;; ---------
-;; 1. What is a Continuous Knob?
-;;    In MOSES, a program candidate is a tree. Continuous constants in that tree
-;;    (e.g. the weight 2.5 in "2.5 * x + 1.0") are searched by replacing each
-;;    constant with a variable-length SEQUENCE of discrete ternary choices (trits).
-;;    This lets the same generic hill-climbing and EDA machinery that handles
-;;    Boolean knobs also handle continuous coefficients — no specialised optimizer
-;;    is needed at the inner loop level.
-;;
-;; 2. Trit encoding:
-;;    Each trit position takes one of three integer values:
-;;      0 = STOP — stop decoding; all subsequent trits in the same knob are dead tail
-;;      1 = LEFT — move in the negative direction
-;;      2 = RIGHT — move in the positive direction
-;;    The stepper state machine converts the trit sequence into a real number.
-;;    The full stepper is implemented in representation/contin-stepper.metta (Phase 2).
-;;
-;; 3. Why a flat discrete map?
-;;    Continuous knobs contribute D raw trit fields each (where D = depth) to the
-;;    shared flat discrete map (mkDscMp).  This preserves full compatibility with
-;;    existing hill-climbing neighbourhood generation, crossover, and mutation:
-;;    they see an ordinary map of discrete 3-valued fields, not special-cased
-;;    continuous coordinates.
-;;
-;; 4. Production defaults (from problem-params.cc / representation.cc):
-;;      step_size = 1.0   (initial step taken from the mean)
-;;      expansion = 2.0   (step multiplier on same-direction moves)
-;;      depth     = 5     (number of raw trit fields per knob)
-;;    The constructor-level defaults differ; the production overrides win.
 ;; ==============================================================================
 
 ;; ------------------------------------------------------------------------------
@@ -121,10 +88,8 @@
 ;; ------------------------------------------------------------------------------
 ;; The generic representation layer (knob-representation.metta) queries any knob
 ;; through `getKnobMultip` and `getKnobDefault`.  Adding clauses here for
-;; `mkContinTritField` supplies the multiplicity/default interface. Step 5's
-;; contin-stepper, contin-representation and field-schema modules implement
-;; decoding, activation and validation. End-to-end optimizer routing is Step 7;
-;; these accessors alone do not make continuous runs production-ready.
+;; `mkContinTritField` supplies the multiplicity and default interface.
+;; The stepper, builder, and schema modules provide decoding and validation.
 
 ;; Multiplicity is always 3: a trit takes values 0 (STOP), 1 (LEFT), 2 (RIGHT).
 ;;   $knob: continuous trit field; returns mkMultip 3.
