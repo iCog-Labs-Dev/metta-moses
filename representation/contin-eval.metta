@@ -122,9 +122,11 @@
      (
       ((mkTree (mkNode $op) $children)
        (case $op
-         ((c_add (if (== $children ()) (mkCEvalError "ArityMismatch")
+         ((c_add (if (== $children ())
+                     (mkCEvalError "ArityMismatch")
                      (continEvalFold c_add $children $env 0.0)))
-          (c_mul (if (== $children ()) (mkCEvalError "ArityMismatch")
+          (c_mul (if (== $children ())
+                     (mkCEvalError "ArityMismatch")
                      (continEvalFold c_mul $children $env 1.0)))
           (c_div (continEvalDivision $children $env))
           (c_log (continEvalUnary c_log $children $env))
