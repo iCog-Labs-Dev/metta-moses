@@ -50,7 +50,15 @@
                 (mkContinBuild (mkTree (mkCTK (mkContinSpec $value $step $exp $depth) $start) ())
                   (continRawSlice (mkNodeId $path) 0 $depth) (+ $start $depth))
                 (mkCEvalError "InvalidConstant"))
-            (continBuildNode $value (continBuildChildren $children $path 1 $start $step $exp $depth () ()))))
+            (case (continBuildChildren $children $path 1 $start $step $exp $depth () ())
+              (
+                ((mkCEvalError $reason) (mkCEvalError $reason))
+                ((mkContinBuild $builtChildren $fields $end)
+                 (mkContinBuild (mkTree (mkNode $value) $builtChildren) $fields $end))
+              )
+            )
+        )
+      )
       ($bad (mkCEvalError "InvalidTree")))))
 
 ;;    $tree: numeric AST;
@@ -65,7 +73,12 @@
 
 (= (buildContinRepresentation $tree $step $exp $depth)
    (if (continSpecValid (mkContinSpec 0 $step $exp $depth))
-       (continBuildResult (continBuildTree $tree () 0 $step $exp $depth))
+       (case (continBuildTree $tree () 0 $step $exp $depth)
+        (
+          ((mkContinBuild $builtTree $fields $end) (mkRep (mkKbMap (mkDscMp $fields)) $builtTree))
+          ((mkCEvalError $reason) (mkCEvalError $reason))
+        )
+       )
        (mkCEvalError "InvalidContinSpec")))
 
 ;; Canonicalizers return an ordinary tree or a tagged failure.
