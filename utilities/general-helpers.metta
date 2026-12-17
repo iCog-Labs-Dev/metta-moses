@@ -16,6 +16,14 @@
    (and (== (get-type $value) Number)
         (== (catch (py-call (builtins.int (py-call (math.isfinite $value))))) 1)))
 
+;; Return True for finite numbers with no fractional part.
+(= (isFiniteInteger $value)
+   (if (isFiniteNumber $value) (== $value (floor-math $value)) False))
+
+;; Return True for finite nonnegative integers.
+(= (isFiniteNatural $value)
+   (if (isFiniteInteger $value) (>= $value 0) False))
+
 ;; Measures the average execution time of a given expression over multiple runs.
 ;; Parameters:
 ;;   $expr: The expression to be evaluated and profiled.

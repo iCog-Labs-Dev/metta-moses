@@ -149,7 +149,7 @@
    (case $tree
      (
       ((mkTree (mkCTK $spec $start) ())
-        (if (and (continSpecValid $spec) (continNatural $start))
+        (if (and (continSpecValid $spec) (isFiniteNatural $start))
             (mkContinOwners ((mkContinOwner (mkNodeId $path) $spec $start)))
             (mkCEvalError "InvalidContinSpec")))
       ((mkTree (mkNode $value) $children) (continCollectChildren $children $path 1))
@@ -212,7 +212,7 @@
 ;;   Returns: True when the finite discrete coordinate has a legal default.
 
 (= (fieldDiscreteValid $card $def)
-   (if (and (continInteger $card) (continNatural $def))
+   (if (and (isFiniteInteger $card) (isFiniteNatural $def))
        (and (> $card 0) (< $def $card)) False))
 
 ;;   $fields: remaining schema rows to validate.
@@ -286,7 +286,7 @@
      (
       ((() ()) True)
       (((cons $field $more) (cons $value $rest))
-       (if (continNatural $value)
+       (if (isFiniteNatural $value)
            (if (< $value (fieldCardinality $field)) (fieldValuesValid $more $rest) False) False))
       ($bad False))))
 

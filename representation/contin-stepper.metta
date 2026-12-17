@@ -1,12 +1,4 @@
 ;; Decode and validate classic continuous knob slices.
-;;   $x: Candidate number; must be finite and equal to its integer floor.
-;;   Returns: True for finite integral values, False otherwise.
-;; Keep the finite-number guard separate because `and` evaluates both arguments.
-(= (continInteger $x)
-   (if (isFiniteNumber $x) (== $x (floor-math $x)) False))
-
-;;   $x: candidate number; returns True only for a finite nonnegative integer.
-(= (continNatural $x) (if (continInteger $x) (>= $x 0) False))
 
 ;;   $spec: mkContinSpec; returns whether mean/step/expansion are finite,
 ;;   step and expansion positive, and depth a positive integer.
@@ -16,7 +8,7 @@
      (
       ((mkContinSpec $mean $step $exp $depth)
        (if (and (isFiniteNumber $mean) (and (isFiniteNumber $step) (isFiniteNumber $exp)))
-           (and (and (> $step 0) (> $exp 0)) (if (continInteger $depth) (> $depth 0) False))
+           (and (and (> $step 0) (> $exp 0)) (if (isFiniteInteger $depth) (> $depth 0) False))
            False))
       ($bad False))))
 
@@ -24,15 +16,11 @@
 ;;   Returns: True only when the list is proper and every value is 0, 1, or 2.
 
 (= (continTritsValid $trits)
-   (case $trits
-     (
-      (() True)
-      ((cons $head $tail) (if (once (is-member $head (0 1 2))) (continTritsValid $tail) False))
-      ($bad False))))
+   (foldl-atom $trits True $acc $trit (and (is-member $trit (0 1 2)) $acc)))
 
 ;; Python binary64 arithmetic lets an unused next-step overflow remain unused,
 ;; as in C++. E.g. the final move can be finite even if its NEXT step is Inf.
-;; Only the decoded value escapes, checked at the public boundary. No global RNG.
+;; Only the decoded value escapes, checked at the public boundary.
 ;;   $val: Current decoded value.
 ;;   $step: Current signed-move magnitude.
 ;;   $allLeft/$allRight: Whether all prior non-STOP moves took that direction.
