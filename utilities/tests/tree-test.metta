@@ -555,3 +555,22 @@
        ((mkTree (mkNode C) ()) (mkTree (mkNode D) ())))
      (mkTree (mkNode (mkEnum "blue")) ())
      (mkTree (mkNode (mkEnum "green")) ()))))
+
+
+;; numeric and enum node costs.
+!(assertEqual (treeComplexity (buildTree (mkEnum "red"))) 0)
+!(assertEqual (treeComplexity (buildTree 2.5)) 1)
+!(assertEqual (treeComplexity (mkTree (mkNode plus) ())) 1)
+;; Quote numeric operator heads so candidate expressions remain data.
+!(assertEqual (treeComplexity (buildTree (quote (greater_than_zero (plus 3.0 (times -1 x)))))) 3)
+!(assertEqual (treeComplexity (buildTree (quote (div x 2)))) 3)
+!(assertEqual (treeComplexity (buildTree (quote (sin x)))) 2)
+!(assertEqual (treeComplexity (buildTree (quote (log x)))) 2)
+!(assertEqual (treeComplexity (buildTree (quote (exp x)))) 2)
+!(assertEqual (treeComplexity (buildTree (quote (impulse A)))) 1)
+!(assertEqual (treeComplexity (buildTree (quote (cond A (mkEnum "red") (mkEnum "blue"))))) 2)
+!(assertEqual (treeComplexity (buildTree (quote (times 0 (div 1 0))))) 0)
+
+;; An enum-valued input reference has complexity 1.
+(: typedCategory Enum)
+!(assertEqual (treeComplexity (mkTree (mkNode typedCategory) ())) 1)

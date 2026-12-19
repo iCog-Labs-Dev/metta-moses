@@ -317,9 +317,20 @@
 ;; fails silently and the representation build dies downstream.
 (= (treeComplexity (mkKnob $inner $lsk $i)) (treeComplexity $inner))
 (= (treeComplexity (mkTree (mkNode $a) $children)) ;; AND, OR and NOT have no complexity
-   (if (isArgument (mkTree (mkNode $a) $children))
-       1
-       (List.sum (List.map treeComplexity $children))))          
+   (let $zeroProduct
+     (if (and (== $a times) (!= $children ()))
+         (let (cons $first $_) $children
+           (unify $first (mkTree (mkNode $factor) ())
+             (if (== (get-type $factor) Number) (<= (abs-math $factor) 0.0) False)
+             False))
+         False)
+     (if (or (unify $a (mkEnum $_) True False) $zeroProduct)
+         0
+         (+ (case $a
+              ((True 0) (False 0)
+               (div 1) (log 1) (exp 1) (sin 1) (rand 1) (equ 1) (cond 1)
+               ($other (if (isArgument (mkTree (mkNode $a) $children)) 1 0))))
+            (List.sum (List.map treeComplexity $children))))))
 
 ;; NOTE: for future use -- a function to determine the alphabet size of a given tree for computation of complexity ratio
 ;; takes a truth table and adds 3 (for AND,. OR and NOT) to the number of input labels
