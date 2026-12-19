@@ -102,11 +102,16 @@
 
 ;; Return the ITable to evolve against. If --inputFile is set, load it from
 ;; a CSV via the Python helper; otherwise dispatch to the demo problem
-;; function whose name is in (param problem).
+;; function in (param problem). Precision uses parity3 unless (pre $demo)
+;; names another demo.
 (= (resolve-itable)
    (if (== (param inputFile) "")
-       (let $p (param problem) ($p))
-       (let $sexpr (py-call (csv_helper.load_boolean_table (param inputFile) (param targetFeature)))
+       (let $p (case (param problem)
+                 ((pre parity3)
+                  ((pre $demo) $demo)
+                  ($other $other)))
+         ($p))
+       (let $sexpr (py-call (csv_helper.load_boolean_table (param inputFile) (param targetFeature) (param scoreWeight)))
             (parse $sexpr))))
 
 ;; ============================================================
@@ -216,45 +221,53 @@
 ;; Classic moses/main/table-problems.cc removes the optional sample-weight column.
 (= (resolveBooleanTables)
    (let* (($rawTable (resolve-itable))
-          ($weightCol (param score-weight))
+          ($paramWeightCol (param scoreWeight))
           ((mkITable $cols $labels) $rawTable)
+           ;; Use explicit --scoreWeight if set; otherwise detect an inferred numeric weight column (second-to-last).
+          ($weightCol (if (!= $paramWeightCol ())
+                          $paramWeightCol
+                          (let $n (List.length $labels)
+                            (if (>= $n 2)
+                                (if (== (get-type (car-atom (index-atom $cols (- $n 2)))) Number)
+                                    (index-atom $labels (- $n 2))
+                                    ())
+                                ()))))
+          ($hasWeight (!= $weightCol ()))
           ($ctable (cTable $cols $labels $weightCol)))
      (case $ctable
        (((Error $source $message) $ctable)
-        ($other ((if (== $weightCol ()) $rawTable (deleteColumn $weightCol $rawTable)) $ctable))))))
+        ($other ((if $hasWeight (deleteColumn $weightCol $rawTable) $rawTable) $ctable))))))
 
 ;; Classic pre_table_problem sets up a precision scorer and scores the default
 ;; Boolean seed. The seed goes into the archive, while the ensemble starts empty.
 (= (precisionProblemContext)
-   (if (== (param inputFile) "")
-       (Error pre "The precision problem requires --inputFile")
-       (if (param boost)
-           (case (resolveBooleanTables)
-             (((Error $source $message) (Error $source $message))
-              (($itable $table)
-               (let* (($activationParams ((param min-rand-input) (param max-rand-input) (param alpha)))
-                      ($scorer (createExactExpertScorer $table $activationParams)))
-                 (case $scorer
-                   (((mkExactExpertScorer $ctable $params (mkEnsemble $members $weights $tolerance) $wnorm)
-                     (let* (($ratio (param complexityRatio))
-                            ($size (Map.length (getCTableMap $ctable)))
-                            ($seed (mkTree (mkNode AND) ()))
-                            ($seedBscore (scorePrecisionTree $seed $ctable $params (Weighted $weights)))
-                            ($seedCscore (getCscore $scorer $seed $ratio &bscoreCache))
-                            ($best (bestPossibleScore (mkBCScore $scorer)))
-                            ($worst (worstPossibleScore (mkBCScore $scorer)))
-                            ($minImprovement (minImprove $scorer))
-                            ($override (param bestScore))
-                            ($target (if (== (get-type $override) Number) $override $best))
-                            ($_ (set-param hcScoreImprovedThreshold $minImprovement))
-                            ($_ (autoscaleDiversity $best $worst)))
-                       ;; Classic subtracts one minimum improvement for both
-                       ;; the optimizer and the complete run.
-                       ((False (param fsAlgo) (mkTruthTableBScore $ratio $size $scorer) $itable)
-                        ((mkExemplar $seed (mkDemeId "1") $seedCscore $seedBscore))
-                        (- $target $minImprovement))))
-                    ($failure $failure)))))))
-           (Error pre "The exact-expert precision problem requires --boost=1"))))
+   (if (param boost)
+       (case (resolveBooleanTables)
+         (((Error $source $message) (Error $source $message))
+          (($itable $table)
+           (let* (($activationParams ((param min-rand-input) (param max-rand-input) (param alpha)))
+                  ($scorer (createExactExpertScorer $table $activationParams)))
+             (case $scorer
+               (((mkExactExpertScorer $ctable $params (mkEnsemble $members $weights $tolerance) $wnorm)
+                 (let* (($ratio (param complexityRatio))
+                        ($size (Map.length (getCTableMap $ctable)))
+                        ($seed (mkTree (mkNode AND) ()))
+                        ($seedBscore (scorePrecisionTree $seed $ctable $params (Weighted $weights)))
+                        ($seedCscore (getCscore $scorer $seed $ratio &bscoreCache))
+                        ($best (bestPossibleScore (mkBCScore $scorer)))
+                        ($worst (worstPossibleScore (mkBCScore $scorer)))
+                        ($minImprovement (minImprove $scorer))
+                        ($override (param bestScore))
+                        ($target (if (== (get-type $override) Number) $override $best))
+                        ($_ (set-param hcScoreImprovedThreshold $minImprovement))
+                        ($_ (autoscaleDiversity $best $worst)))
+                   ;; Classic subtracts one minimum improvement for both
+                   ;; the optimizer and the complete run.
+                   ((False (param fsAlgo) (mkTruthTableBScore $ratio $size $scorer) $itable)
+                    ((mkExemplar $seed (mkDemeId "1") $seedCscore $seedBscore))
+                    (- $target $minImprovement))))
+                ($failure $failure)))))))
+       (Error pre "The exact-expert precision problem requires --boost=1")))
 
 (= (problem-context) (problemContext))
 
@@ -272,10 +285,11 @@
                ($metaPop  ((mkExemplar $tree (mkDemeId "1") $seedCscore $seedBscore))))
            ($ctx $metaPop (antBestScore $nTrials))))
        (pre (precisionProblemContext))
+       ((pre $demo) (precisionProblemContext))
        ($other
         (let* (
                ($cpxPen           (param complexityRatio))
-                (($itable $scoringTable) (resolveBooleanTables))
+               (($itable $scoringTable) (resolveBooleanTables))
                ($truthTableBScore (createTruthTableBScore $cpxPen $scoringTable))
                ;; Boosting adds training state around the same compressed table.
                ($scorer (if (param boost) (createAdaBoostScorer $scoringTable) $scoringTable))
@@ -292,11 +306,15 @@
                                         (bestPossibleScore (mkBCScore $truthTableBScore))))
                ;; Rescale diversity pressure to problem score range if diversityAutoscale is enabled
                ($_ (autoscaleDiversity $bestPossibleScore $worstScore))
+               ;; Score the initial constant-true seed against the scoring table instead of
+               ;; seeding with worstPossibleScore, which can tie or beat bestPossibleScore on noisy tables.
+               ($seedBscore       (scoreTree $scoringTable (mkTree (mkNode TRUE) ()) &bscoreCache))
+               ($seedCscore       (getCscore (mkTree (mkNode TRUE) ()) $cpxPen $seedBscore))
                ($metaPop
                   ((mkExemplar (mkTree (mkNode true) ())
                                (mkDemeId "1")
-                               (mkCscore $worstScore 0 $cpxPen 0 $worstScore)
-                               ($ctor $worstB))))
+                               $seedCscore
+                               $seedBscore)))
               )
           (if-error $scorer $scorer
             (let (mkTruthTableBScore $ratio $size $table) $truthTableBScore
