@@ -77,10 +77,16 @@
 ;; (: worstPossibleScore (-> (TruthTableBScore $a) BehavioralScore))
 (= (worstPossibleScore (mkTruthTableBScore $compCoeff $size $table)) (mkBScore (List.repeat $size -1)))
 
-;; When we have a compressed tree, the min improvement 
-;;  will be calculated. For now it's fixed.
+;; Concrete scorers supply complexity and minimum improvement. 
+(= (getComplexity (mkITable $_ $_) $tree) (treeComplexity $tree))
+(= (getComplexity (mkTruthTableBScore $_ $_ $_) $tree) (treeComplexity $tree))
+(= (getComplexity (mkBCScore $base) $tree) (getComplexity $base $tree))
+
 ;; (: minImprove (-> (TruthTableBScore $a) Number))
-(= (minImprove $_) 0.5)
+;; Keep 0.5 until Boolean scoring uses compressed row weights.
+(= (minImprove (mkITable $_ $_)) 0.5)
+(= (minImprove (mkTruthTableBScore $_ $_ $_)) 0.5)
+(= (minImprove (mkBCScore $base)) (minImprove $base))
 
 ;; Score tree helper function that compares two values and returns a number instead of a bool.
 ;; It returns 0 if the values are equal, -1 they're not equal.
