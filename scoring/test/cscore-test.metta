@@ -111,3 +111,8 @@
   ($objResult (apply < $score3 $score4))
 ) (== $exprResult $objResult)) True)
 
+;; The Boolean scorer returns exactly one composite score.
+!(assertEqual
+  (collapse
+    (getCscore (ttable1) (buildTree (quote (AND A B))) 2.0 &bscoreCache))
+  ((mkCscore -1 2 1.0 0.0 -2.0)))
