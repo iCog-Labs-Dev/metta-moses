@@ -66,3 +66,49 @@
 
 (= (getComplexity (mkEnumFilterBScore $base $_) $tree) (getComplexity $base $tree))
 (= (minImprove (mkEnumFilterBScore $base $_)) (minImprove $base))
+
+;; Graded Enum Scorer
+;; Stores a basic enum scorer and a grading factor.
+(: EnumGradedBScore Type)
+(: mkEnumGradedBScore (-> EnumTableBScore Number EnumGradedBScore))
+
+;; Start each input group at weight 1. Multiply by the grading factor
+;; for each false condition, then weight the score of the selected answer.
+(= (scoreTree (mkEnumGradedBScore (mkEnumTableBScore $compressed $labels) $grading) $tree $_)
+   (let (mkTree (mkNode $root) $_) $tree
+     (case $root
+       (((mkEnum $_)
+          (scoreTree (mkEnumTableBScore $compressed $labels) $tree ()))
+        (cond
+          (let ($_ $children) (preOrderExp $tree)
+            (mkBScore
+              (map-atom $compressed ($inputs $answers)
+                (let $itable (mkITable (map-atom $inputs $value ($value)) $labels)
+                  ;; Start each group at the first condition.
+                  (gradedRowScore $children $itable $answers $grading 1.0))))))
+        ($other (Error $tree "Expected an enum constant or cond"))))))
+
+;; Score the first matching answer or the fallback.
+(= (gradedRowScore () $itable $answers $grading $weight)
+   (Error cond "Expected condition-answer pairs and an enum fallback"))
+(= (gradedRowScore ($answer) $itable $answers $grading $weight)
+   (* $weight (- (Table.answerCount $answer $answers) (List.sum (Map.values $answers)))))
+(= (gradedRowScore (cons $condition (cons $answer $rest)) $itable $answers $grading $weight)
+   (if (== (evalTableRow $condition $itable 0) True)
+       (gradedRowScore ($answer) $itable $answers $grading $weight)
+       (gradedRowScore $rest $itable $answers $grading (* $weight $grading))))
+
+;; Divide the complexity weight by the grading factor after each branch.
+(= (gradedComplexity (mkTree $_ $children) $grading)
+   (let ($complexity $_ $_)
+     (foldl-atom $children (0.0 1.0 True) ($total $weight $isPredicate) $child
+       (if $isPredicate
+           ((+ $total (* $weight (treeComplexity $child))) $weight False)
+           ($total (/ $weight $grading) True)))
+     $complexity))
+
+;; Truncate the nonnegative weighted complexity to an integer.
+(= (getComplexity (mkEnumGradedBScore $_ $grading) $tree)
+   (floor-math (gradedComplexity $tree $grading)))
+(= (bestPossibleScore (mkEnumGradedBScore $base $_)) (bestPossibleScore $base))
+(= (minImprove (mkEnumGradedBScore $_ $_)) -0.05)

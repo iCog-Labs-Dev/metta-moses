@@ -81,3 +81,47 @@
 !(assertEqual
   (scoreTree (mkEnumFilterBScore (classicEnumScorer) 1.0) (classicEnumTree) &bscoreCache)
   (mkBScore (-1.0 -2.0 -1.0 -1)))
+
+;; Use three input groups that reach the first branch, second branch, and fallback.
+(= (gradedEnumScorer $grading)
+   (mkEnumGradedBScore
+     (mkEnumTableBScore
+       (cTable
+         ((True False True (mkEnum "red"))
+          (True False True (mkEnum "red"))
+          (True False True (mkEnum "blue"))
+          (False False False (mkEnum "blue"))
+          (True True False (mkEnum "blue")))
+         (A B C target) row< tableValue<)
+       (A B C))
+     $grading))
+
+;; Predict blue for AND(A, B), then red for C, with green as the fallback.
+(= (gradedEnumTree)
+   (buildTree (quote (cond (AND A B) (mkEnum "blue") C (mkEnum "red") (mkEnum "green")))))
+
+;; One error in the second branch and fallback gives -0.9 and -0.81.
+!(assertEqual
+  (collapse (scoreTree (gradedEnumScorer 0.9) (gradedEnumTree) &bscoreCache))
+  ((mkBScore (0.0 -0.9 -0.81))))
+
+;; After one group reaches the fallback, the next starts at the first condition.
+!(assertEqual
+  (scoreTree
+    (mkEnumGradedBScore
+      (mkEnumTableBScore
+        (cTable ((0.0 (mkEnum "blue")) (1.0 (mkEnum "red"))) (x target) row< tableValue<)
+        (x))
+      0.9)
+    (buildTree (quote (cond (greater_than_zero x) (mkEnum "red") (mkEnum "blue"))))
+    &bscoreCache)
+  (mkBScore (0.0 0.0)))
+
+;; The scorer reports a relative improvement threshold of 5%.
+!(assertEqual (minImprove (gradedEnumScorer 0.9)) -0.05)
+
+;; Weighted predicate costs give integer complexity 3.
+;; With ratio 2, the penalty is 1.5 and the final score is -3.21.
+!(assertEqual
+  (getCscore (gradedEnumScorer 0.9) (gradedEnumTree) 2.0 &bscoreCache)
+  (mkCscore -1.71 3 1.5 0.0 -3.21))
