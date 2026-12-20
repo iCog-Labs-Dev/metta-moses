@@ -70,6 +70,8 @@
 !(import! &self scoring/cacheSpace)
 !(import! &self scoring/fitness)
 !(import! &self scoring/boolean-ops)
+!(import! &self scoring/contin-ops)
+!(import! &self scoring/contin-eval)
 ;; Action engine: registry (structural/cleanup operator membership only;
 ;; operator clauses are bare heads found by the evaluator's reduce
 ;; dispatch) -> evaluator -> structural operators.

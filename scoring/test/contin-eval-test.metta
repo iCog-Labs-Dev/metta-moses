@@ -1,0 +1,81 @@
+;; Exercise both domains with the same load order as moses.metta.
+!(import! &self ../../deme/demeSpaceName.py)
+!(import! &self ../../moses-imports)
+
+;; Build leaves without translating numeric values or labels.
+(= (valueTree $value) (mkTree (mkNode $value) ()))
+;; Keep operator names inside mkNode so live heads stay inert.
+(= (opTree $op $children) (mkTree (mkNode $op) $children))
+;; The same tree tests label lookup, constant broadcasting and nested arithmetic.
+(= (linearTree)
+   (opTree c_add ((opTree c_mul ((valueTree 2) (valueTree x))) (valueTree 1))))
+
+;; Evaluate the same expression on two tables without resetting the Boolean cache.
+!(assertEqual (evalContinTable (linearTree) (mkITable ((1 2 3)) (x)))
+              ((mkCEvalOk 3.0) (mkCEvalOk 5.0) (mkCEvalOk 7.0)))
+!(assertEqual (evalContinTable (linearTree) (mkITable ((4 5 6)) (x)))
+              ((mkCEvalOk 9.0) (mkCEvalOk 11.0) (mkCEvalOk 13.0)))
+!(assertEqual (evalContinTable (linearTree) (mkITable (()) (x))) ())
+
+;; Rows with a zero numerator skip the logarithm. Other rows can fail independently.
+(= (quotientTree)
+   (opTree c_div ((valueTree x) (opTree c_log ((valueTree y))))))
+!(assertEqual (evalContinTable (quotientTree) (mkITable ((0 1 2 0) (-1 -1 1 1)) (x y)))
+              ((mkCEvalOk 0.0) (mkCEvalError "LogNonPositive") (mkCEvalError "DivisionByZero") (mkCEvalOk 0.0)))
+
+;; Each successive factor excludes rows that have already reached zero or failed.
+(= (productTree)
+   (opTree c_mul ((valueTree x) (valueTree y) (valueTree z))))
+;; A bad value is harmless only after a previous factor reached zero.
+(= (productTable)
+   (mkITable ((0 2 3 4 5) (bad 0 2 bad 3) (bad bad 2 0 2)) (x y z)))
+!(assertEqual (evalContinTable (productTree) (productTable))
+              ((mkCEvalOk 0.0) (mkCEvalOk 0.0) (mkCEvalOk 12.0) (mkCEvalError "NonNumeric") (mkCEvalOk 30.0)))
+
+;; Inspect the actual reads before cache cleanup. Skipped rows must never enter the child columns.
+!(assertEqual
+   (let* (($_ (evalSubtree (preOrderExp (productTree) continLeaf) (continContext (productTable) (0 1 2 3 4))))
+          ($ys (collapse (match &continSubtreeCache (subtree (mkRowSelection y $rows) $values) $rows)))
+          ($zs (collapse (match &continSubtreeCache (subtree (mkRowSelection z $rows) $values) $rows)))
+          ($_clear (emptySpace &continSubtreeCache)))
+      ($ys $zs))
+   (((1 2 3 4)) ((2 4))))
+
+;; A repeated label can serve different rows in two sibling products.
+!(assertEqual
+   (evalContinTable
+      (opTree c_add ((opTree c_mul ((valueTree a) (valueTree x))) (opTree c_mul ((valueTree b) (valueTree x)))))
+      (mkITable ((0 1) (1 0) (4 7)) (a b x)))
+   ((mkCEvalOk 4.0) (mkCEvalOk 7.0)))
+!(assertEqual (continEval (opTree c_div ((valueTree 6) (valueTree 2))) ()) (mkCEvalOk 3.0))
+!(assertEqual (continEval (opTree c_mul ((valueTree 0) (opTree c_exp ((valueTree 1000))))) ()) (mkCEvalOk 0.0))
+!(assertEqual (continEval (opTree c_exp ((valueTree 1000))) ()) (mkCEvalError "NonFinite"))
+!(assertEqual (continEval (opTree c_add ((valueTree 0) (valueTree missing))) ()) (mkCEvalError "UnknownLabel"))
+!(assertEqual (evalContinTable (valueTree missing) (mkITable ((1 2)) (x)))
+              ((mkCEvalError "UnknownLabel") (mkCEvalError "UnknownLabel")))
+!(assertEqual (collapse (match &continSubtreeCache (subtree $key $values) $values)) ())
+
+;; The numeric cache must never consume a Boolean column with the same label.
+!(assertEqual (evalSubtree x (mkITable ((True False)) (x)) 2) (True False))
+!(assertEqual (evalContinTable (valueTree x) (mkITable ((3 4)) (x))) ((mkCEvalOk 3.0) (mkCEvalOk 4.0)))
+!(assertEqual (collapse (match &subtreeCache (subtree x $values) $values)) ((True False)))
+
+;; Reconstruct a numeric candidate before scoring its columns.
+!(assertEqual
+   (let* (($rep (representation (linearTree) 1.0 2.0 1))
+          ($tree (getCandidate $rep (mkInst (2 1)))))
+      (evalContinTable $tree (mkITable ((1 2)) (x))))
+   ((mkCEvalOk 3.0) (mkCEvalOk 6.0)))
+
+;; Missing or short columns previously made index-atom return no solution.
+!(assertEqual (evalContinTable (valueTree y) (mkITable ((1 2) (9)) (x y))) (mkCEvalError "InvalidEnvironment"))
+!(assertEqual (evalContinTable (valueTree y) (mkITable ((1 2)) (x y))) (mkCEvalError "InvalidEnvironment"))
+
+;; No denominator column should be read when every numerator is zero.
+!(assertEqual
+   (let* (($_ (evalSubtree (preOrderExp (quotientTree) continLeaf)
+                            (continContext (mkITable ((0 0) (bad bad)) (x y)) (0 1))))
+          ($reads (collapse (match &continSubtreeCache (subtree (mkRowSelection y $rows) $values) $rows)))
+          ($_clear (emptySpace &continSubtreeCache)))
+     $reads)
+   ())
