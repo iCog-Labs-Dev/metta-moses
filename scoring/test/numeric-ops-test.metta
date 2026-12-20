@@ -26,8 +26,6 @@
   (True False False))
 
 ;; The Iris rule predicts setosa for 50 rows and versicolor for the other 100.
-!(set-param inputFile "examples/iris/iris.csv")
-!(set-param targetFeature "class")
 !(resetSubtreeCache)
 !(assertEqual
   (evalSubtree
@@ -35,6 +33,8 @@
       (buildTree
         (quote (cond (greater_than_zero (plus 2.5 (times -1 petal_length)))
                      (mkEnum "Iris-setosa") (mkEnum "Iris-versicolor")))))
-    (resolve-itable) 150)
+    (let $sexpr (py-call (csv_helper.load_enum_table "examples/iris/iris.csv" "class"))
+      (parse $sexpr))
+    150)
   (append (List.repeat 50 (mkEnum "Iris-setosa"))
           (List.repeat 100 (mkEnum "Iris-versicolor"))))
