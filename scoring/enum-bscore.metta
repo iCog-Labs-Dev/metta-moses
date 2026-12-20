@@ -29,3 +29,40 @@
 
 (= (getComplexity (mkEnumTableBScore $_ $_) $tree) (treeComplexity $tree))
 (= (minImprove (mkEnumTableBScore $_ $_)) 0.5)
+
+;; Filter Enum Scorer
+;; Stores a basic enum scorer and a penalty multiplier.
+(: EnumFilterBScore Type)
+(: mkEnumFilterBScore (-> EnumTableBScore Number EnumFilterBScore))
+
+;; Start with the basic score for each input group.
+;; When the first condition matches and its answer misses any observation,
+;; subtract the penalty multiplier times the group size.
+(= (scoreTree (mkEnumFilterBScore (mkEnumTableBScore $compressed $labels) $punish) $tree $_)
+   (let (mkTree (mkNode $root) $children) $tree
+     (case $root
+       (((mkEnum $_)
+          (scoreTree (mkEnumTableBScore $compressed $labels) $tree ()))
+        (cond
+          (let* (
+             ((cons $predicate (cons (mkTree (mkNode $answer) $_) $_)) $children)
+             ($exp (preOrderExp $tree))
+             ($condition (preOrderExp $predicate)))
+            (mkBScore
+              (map-atom $compressed ($inputs $answers)
+                (let* (
+                   ($itable (mkITable (map-atom $inputs $value ($value)) $labels))
+                   ($score (enumTableRowScore $exp $itable $answers))
+                   ($total (List.sum (Map.values $answers)))
+                   ($matches (evalTableRow $condition $itable 0)))
+                  (if (and (== $matches True)
+                           (!= $total (Table.answerCount $answer $answers)))
+                      (- $score (* $punish $total))
+                      $score))))))
+        ($other (Error $tree "Expected an enum constant or cond"))))))
+
+(= (bestPossibleScore (mkEnumFilterBScore $base $punish))
+   (bestPossibleScore $base))
+
+(= (getComplexity (mkEnumFilterBScore $base $_) $tree) (getComplexity $base $tree))
+(= (minImprove (mkEnumFilterBScore $base $_)) (minImprove $base))
