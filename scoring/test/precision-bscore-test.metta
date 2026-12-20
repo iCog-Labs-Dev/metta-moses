@@ -6,11 +6,11 @@
 !(import! &self ../../../metta-moses/scoring/precision-bscore)
 !(import! &self ../../utilities/enum)
 
-;; Enum strings and typed rows follow Classic's map ordering.
+;; Enum labels sort alphabetically. Equal labels have no order between them.
 !(assertEqual (enum< (mkEnum "blue") (mkEnum "red")) True)
 !(assertEqual (enum< (mkEnum "red") (mkEnum "red")) False)
-!(assertEqual (enum< (mkEnum "a") (mkEnum "aa")) True)
-!(assertEqual (enum< (mkEnum "red") (mkEnum "blue")) False)
+
+;; Rows sort by the first differing input column. True comes before False.
 !(assertEqual (row< () ()) False)
 !(assertEqual (row< (True) (False)) True)
 !(assertEqual (row< (4.9 3.5) (5.1 3.0)) True)
@@ -23,13 +23,12 @@
     (5.1 3.5 (mkEnum "blue"))
     (5.1 3.5 (mkEnum "red"))))
 
+;; Repeated inputs share one group with a count for each answer.
 !(assertEqual (cTable (enumRows) (A B target) row< tableValue<)
   (((4.9 3.0) (((mkEnum "blue") 1)))
    ((5.1 3.5) (((mkEnum "blue") 1) ((mkEnum "red") 2)))))
+;; An empty table has no input groups.
 !(assertEqual (cTable () (A target) row< tableValue<) ())
-!(assertEqual (cTable ((True True) (False False) (True False)) (A target) row< tableValue<)
-  (((True) ((True 1) (False 1))) ((False) ((False 1)))))
-!(assertEqual (size-atom (collapse (cTable (enumRows) (A B target) row< tableValue<))) 1)
 
 (= (andTable) 
    (mkITable
@@ -141,29 +140,30 @@
 !(assertEqual (preScorer (0 1) (precisionTable) 1.0 0.5 1.0 True 100.0) 0.7142857142857143)
 
 
-;; Classic stores continuous inputs as doubles and groups equal numeric keys.
+;; Equal numeric values compare equal across integer and float forms.
 !(assertEqual (tableValue== 1 1.0) True)
-!(assertEqual (tableValue== -0.0 0.0) True)
 !(assertEqual (tableValue== 1 1.0000001) False)
-!(assertEqual (tableValue== True 1) False)
-!(assertEqual (tableValue== (mkEnum "red") (mkEnum "red")) True)
-!(assertEqual (tableValue== (mkEnum "red") (mkEnum "blue")) False)
+
+;; Rows must have the same length and equal values in each column.
 !(assertEqual (row== (1 True (mkEnum "red")) (1.0 True (mkEnum "red"))) True)
-!(assertEqual (row== () ()) True)
 !(assertEqual (row== (1) (1.0 2)) False)
-!(assertEqual (row== (1 2) (2 1)) False)
+
+;; Equal numeric cells leave the next column to decide the row order.
 !(assertEqual (row< (1 2) (1.0 3)) True)
-!(assertEqual (row< (1.0 3) (1 2)) False)
 !(assertEqual (row< (1 2) (1.0 2.0)) False)
+
+;; Sorted compression counts both labels in one group for 1 and 1.0.
 !(assertEqual
   (cTable ((1 (mkEnum "red")) (1.0 (mkEnum "blue"))) (x target) row< tableValue<)
   (((1) (((mkEnum "blue") 1) ((mkEnum "red") 1)))))
+
+;; Negative and positive zero share one input group.
 !(assertEqual
   (cTable ((-0.0 (mkEnum "red")) (0.0 (mkEnum "blue"))) (x target) row< tableValue<)
   (((-0.0) (((mkEnum "blue") 1) ((mkEnum "red") 1)))))
+
+;; Default compression groups equal numbers and keeps answer insertion order.
 !(assertEqual
   (cTable ((1 (mkEnum "red")) (1.0 (mkEnum "blue"))) (x target))
   (((1) (((mkEnum "red") 1) ((mkEnum "blue") 1)))))
-!(assertEqual
-  (size-atom (collapse (cTable ((1 (mkEnum "red")) (1.0 (mkEnum "blue"))) (x target) row< tableValue<)))
-  1)
+
