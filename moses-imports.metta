@@ -93,6 +93,7 @@
 !(import! &self feature-selection/incremental)
 !(import! &self feature-selection/random-feature-selection)
 !(import! &self scoring/precision-bscore)
+!(import! &self scoring/enum-bscore)
 
 ;; ---- Representation ----
 !(import! &self representation/knob-representation)
