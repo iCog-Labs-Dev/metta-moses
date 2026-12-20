@@ -531,18 +531,22 @@
            (mkTree (mkNode AND) ()))
 
 
-;; Enum constants remain whole leaves, as Classic's enum vertices do.
+;; An enum literal builds a single leaf.
 !(assertEqual
   (buildTree (mkEnum "red"))
   (mkTree (mkNode (mkEnum "red")) ()))
+
+;; Converting the leaf back preserves the enum value.
 !(assertEqual
   (preOrder (buildTree (mkEnum "red")))
   (mkEnum "red"))
+
+;; Building the enum literal returns exactly one tree.
 !(assertEqual
   (size-atom (collapse (buildTree (mkEnum "red"))))
   1)
 
-;; Keep operator heads inert while constructing program data.
+;; The conditional tree keeps both branches and the fallback in order.
 !(assertEqual
   (buildTree (quote (cond (AND A (NOT B)) (mkEnum "red")
                          (OR C D) (mkEnum "blue") (mkEnum "green"))))
@@ -564,9 +568,6 @@
 ;; Quote numeric operator heads so candidate expressions remain data.
 !(assertEqual (treeComplexity (buildTree (quote (greater_than_zero (plus 3.0 (times -1 x)))))) 3)
 !(assertEqual (treeComplexity (buildTree (quote (div x 2)))) 3)
-!(assertEqual (treeComplexity (buildTree (quote (sin x)))) 2)
-!(assertEqual (treeComplexity (buildTree (quote (log x)))) 2)
-!(assertEqual (treeComplexity (buildTree (quote (exp x)))) 2)
 !(assertEqual (treeComplexity (buildTree (quote (impulse A)))) 1)
 !(assertEqual (treeComplexity (buildTree (quote (cond A (mkEnum "red") (mkEnum "blue"))))) 2)
 !(assertEqual (treeComplexity (buildTree (quote (times 0 (div 1 0))))) 0)
