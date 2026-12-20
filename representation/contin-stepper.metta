@@ -1,9 +1,18 @@
-;; Decode and validate classic continuous knob slices.
+;; Read one knob from the full instance, using its first raw index.
+;; $instance -- Full instance of raw settings.
+;; $spec -- Continuous search parameters.
+;; $start -- First raw index of the knob.
+;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+(= (getContin $instance $spec $start)
+   (case $instance
+     (((mkInst $values) (getContin $spec $values $start False))
+      ($bad (mkCEvalError "InvalidInstance")))))
 
-;;   $spec: mkContinSpec; returns whether mean/step/expansion are finite,
-;;   step and expansion positive, and depth a positive integer.
-;; Guard the positive-value comparisons because and evaluates both arguments.
-(= (continSpecValid $spec)
+;; Require finite parameters, a positive step and expansion, and a positive integer depth.
+;; Check numeric types before comparisons because and evaluates both arguments.
+;; $spec -- Continuous search parameters.
+;; Returns: True if all search parameters are valid.
+(= (isContinSpecValid $spec)
    (case $spec
      (
       ((mkContinSpec $mean $step $exp $depth)
@@ -12,23 +21,22 @@
            False))
       ($bad False))))
 
-;;   $trits: Raw trit list for one knob.
-;;   Returns: True only when the list is proper and every value is 0, 1, or 2.
+;; Check all trits, including those after Stop.
+;; $trits -- Trits in slice order.
+;; Returns: True if every trit is Stop, Left or Right.
+(= (areContinTritsValid $trits)
+   (foldl-atom $trits True $acc $trit (and (once (is-member $trit (0 1 2))) $acc)))
 
-(= (continTritsValid $trits)
-   (foldl-atom $trits True $acc $trit (and (is-member $trit (0 1 2)) $acc)))
-
-;; Python binary64 arithmetic lets an unused next-step overflow remain unused,
-;; as in C++. E.g. the final move can be finite even if its NEXT step is Inf.
-;; Only the decoded value escapes, checked at the public boundary.
-;;   $val: Current decoded value.
-;;   $step: Current signed-move magnitude.
-;;   $allLeft/$allRight: Whether all prior non-STOP moves took that direction.
-;;   $exp: Same-direction step expansion multiplier.
-;;   $trits: Remaining validated trit choices.
-;;   Returns: Decoded numeric value after consuming choices up to STOP or end.
-
-(= (decodeContinTritList $val $step $allLeft $allRight $exp $trits)
+;; Follow the trits until Stop. Expand the step until the first reversal, then refine the value.
+;; As in classic MOSES, an unused next step can overflow while the final value stays finite.
+;; $val -- Current decoded value.
+;; $step -- Current step size.
+;; $allLeft -- True if every move so far went left.
+;; $allRight -- True if every move so far went right.
+;; $exp -- Step multiplier before the first reversal.
+;; $trits -- Remaining validated trits.
+;; Returns: The numeric value at Stop or the end of the slice.
+(= (continStepper $val $step $allLeft $allRight $exp $trits)
    (case $trits
      (
       (() $val)
@@ -37,50 +45,64 @@
             $val
             (if (== $head 1)
                 (if $allLeft
-                    (decodeContinTritList (py-call (operator.sub $val $step))
+                    (continStepper (py-call (operator.sub $val $step))
                       (py-call (operator.mul $step $exp)) True False $exp $tail)
                     (let $s (if $allRight (py-call (operator.truediv $step (py-call (operator.mul $exp 2.0)))) $step)
-                      (decodeContinTritList (py-call (operator.sub $val $s))
+                      (continStepper (py-call (operator.sub $val $s))
                         (py-call (operator.truediv $s 2.0)) False False $exp $tail)))
                 (if $allRight
-                    (decodeContinTritList (py-call (operator.add $val $step))
+                    (continStepper (py-call (operator.add $val $step))
                       (py-call (operator.mul $step $exp)) False True $exp $tail)
                     (let $r (if $allLeft (py-call (operator.truediv $step (py-call (operator.mul $exp 2.0)))) $step)
-                      (decodeContinTritList (py-call (operator.add $val $r))
+                      (continStepper (py-call (operator.add $val $r))
                         (py-call (operator.truediv $r 2.0)) False False $exp $tail)))))))))
 
-;; Validate EVERY coordinate, including dead tails. Reject short/long slices,
-;; non-integer trits and malformed specs rather than silently truncating them.
-;;   $spec: Knob's finite, valid geometric decoding parameters.
-;;   $trits: Full raw slice, exactly the configured depth.
-;;   Returns: mkCEvalError on invalid input or a checked decoded number.
+;; Decode a standalone slice with no extra settings.
+;; $spec -- Continuous search parameters.
+;; $trits -- All settings for one knob.
+;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+(= (getContin $spec $trits)
+   (getContin $spec $trits 0 True))
 
-(= (decodeContinSlice $spec $trits)
-   (if (continSpecValid $spec)
-       (if (== (continListLength $trits) (continSpecDepth $spec))
-           (if (continTritsValid $trits)
-               (continCheckedNumber (catch
-                 (decodeContinTritList (py-call (builtins.float (continSpecMean $spec)))
-                   (py-call (builtins.float (continSpecStep $spec))) True True
-                   (py-call (builtins.float (continSpecExpansion $spec))) $trits)))
-               (mkCEvalError "InvalidTrit"))
-           (mkCEvalError "InvalidSliceLength"))
+;; Validate the specification before using its depth. Check even the trits after Stop.
+;; $spec -- Continuous search parameters.
+;; $values -- Standalone slice or instance settings.
+;; $start -- First raw index of the knob.
+;; $exact -- True when the entire input must match the knob depth.
+;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+(= (getContin $spec $values $start $exact)
+   (if (and (isContinSpecValid $spec) (isFiniteNatural $start))
+       (if (or $exact (== (get-metatype $values) Expression))
+           (let* (($depth (getContinDepth $spec))
+                  ($trits (if $exact $values (List.takeNFrom $start $depth $values))))
+             (if (== (List.checkedLength $trits) $depth)
+                 (if (areContinTritsValid $trits)
+                     (continCheckedNumber (catch
+                       (continStepper (py-call (builtins.float (getContinMean $spec)))
+                         (py-call (builtins.float (getContinStepSize $spec))) True True
+                         (py-call (builtins.float (getContinExpansion $spec))) $trits)))
+                     (mkCEvalError "InvalidTrit"))
+                 (mkCEvalError "InvalidSliceLength")))
+           (mkCEvalError "InvalidInstance"))
        (mkCEvalError "InvalidContinSpec")))
 
-;;   $trits: raw knob slice; $active: whether earlier trits have avoided STOP.
-;;   Returns same-length slice with every post-STOP coordinate canonicalized to 0.
-(= (canonicalContinTail $trits $active)
+;; Reset inactive trits to Stop without changing the slice length.
+;; $trits -- Trits in slice order.
+;; $active -- True while no earlier trit in this slice is Stop.
+;; Returns: The remaining trits with inactive positions set to zero.
+(= (canonicalizeContinTail $trits $active)
    (case $trits
      ((() ())
       ((cons $head $tail)
-       (cons (if $active $head 0) (canonicalContinTail $tail (and $active (not (== $head 0)))))))))
+       (cons (if $active $head 0) (canonicalizeContinTail $tail (and $active (not (== $head 0)))))))))
 
-;;   $spec: validated knob parameters; $trits: exact-depth trit vector.
-;;   Returns its canonical form or a structured spec/length/trit error.
-
-(= (canonicalContinSlice $spec $trits)
-   (if (continSpecValid $spec)
-       (if (== (continListLength $trits) (continSpecDepth $spec))
-           (if (continTritsValid $trits) (canonicalContinTail $trits True) (mkCEvalError "InvalidTrit"))
+;; Check the entire slice before clearing inactive trits.
+;; $spec -- Continuous search parameters.
+;; $trits -- Trits in slice order.
+;; Returns: The canonical trit list or mkCEvalError.
+(= (canonicalizeContin $spec $trits)
+   (if (isContinSpecValid $spec)
+       (if (== (List.checkedLength $trits) (getContinDepth $spec))
+           (if (areContinTritsValid $trits) (canonicalizeContinTail $trits True) (mkCEvalError "InvalidTrit"))
            (mkCEvalError "InvalidSliceLength"))
        (mkCEvalError "InvalidContinSpec")))

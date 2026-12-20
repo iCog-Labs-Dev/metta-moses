@@ -1,107 +1,71 @@
-;; ==============================================================================
-;; Module: representation/contin-spec.metta
-;; Purpose: continuous knob specifications and raw trit fields
-;;
-;; Reference (commit f88ccd3279f3dd853e8c23103be5376a0e7eafc1):
-;;   - moses/moses/representation/field_set.h
-;;       struct contin_spec  (L180-231) — mean, step_size, expansion, depth
-;;       struct contin_stepper (L233-275) — left/right state machine
-;;   - moses/moses/representation/knobs.h — knob attachment
-;;   - moses/moses/main/problem-params.cc — production defaults
-;; ==============================================================================
-
-;; ------------------------------------------------------------------------------
-;; Continuous Knob Specification: mkContinSpec
-;; ------------------------------------------------------------------------------
-;; Records the geometric search-space parameters of one continuous constant.
-;;
-;; Fields:
-;;   $mean      : Number — anchor value; all-STOP instance decodes to exactly $mean
-;;   $step      : Number — initial step size (production default: 1.0)
-;;   $expansion : Number — step multiplier while moving in a single direction (default: 2.0)
-;;   $depth     : Number — number of raw trit fields allocated (production default: 5)
-;;
-;; Example: (mkContinSpec 0.0 1.0 2.0 5)
+;; Classic field_set::contin_spec anchors the all-Stop setting at the mean.
 (: ContinSpec Type)
 (: mkContinSpec (-> Number Number Number Number ContinSpec))
 
-;; Fixed production defaults; configured builders take explicit CLI values.
-;;   $mean: Anchor value decoded by an all-STOP trit sequence.
-;;   Returns: A specification with production step, expansion, and depth defaults.
-(= (defaultContinSpec $mean) (mkContinSpec $mean 1.0 2.0 5))
+;; Use the configured step, expansion and depth for this constant.
+;; $mean -- Original constant for the all-Stop setting.
+;; Returns: A continuous specification centered on the constant.
+(= (defaultContinSpec $mean)
+   (mkContinSpec $mean (param continStepSize) (param continExpansion) (param continDepth)))
 
-;; Accessors expose one stored parameter without changing the specification.
-;;   Argument: one mkContinSpec record. Results: continSpecMean returns $mean,
-;;   continSpecStep returns $step, continSpecExpansion returns $exp, and
-;;   continSpecDepth returns $depth.
-(= (continSpecMean     (mkContinSpec $mean $step $exp $depth)) $mean)
-(= (continSpecStep     (mkContinSpec $mean $step $exp $depth)) $step)
-(= (continSpecExpansion (mkContinSpec $mean $step $exp $depth)) $exp)
-(= (continSpecDepth    (mkContinSpec $mean $step $exp $depth)) $depth)
+;; Read the value preserved by an all-Stop slice.
+;; $mean -- Original constant for the all-Stop setting.
+;; $step -- Initial step size.
+;; $exp -- Step multiplier before the first reversal.
+;; $depth -- Number of trits per knob.
+;; Returns: The mean.
+(= (getContinMean (mkContinSpec $mean $step $exp $depth)) $mean)
 
-;; ------------------------------------------------------------------------------
-;; Continuous Tree Knob Annotation: mkCTK
-;; ------------------------------------------------------------------------------
-;; Attached to numeric constant leaf nodes in the AST during representation
-;; construction.  Associates a knob's spec with its starting index in the flat
-;; raw discrete map, so the stepper knows which trit slice to read.
-;;
-;; Fields:
-;;   $spec     : ContinSpec — search-space parameters for this constant
-;;   $startIdx : Number     — 0-based index of the first trit field owned by this knob
-;;
-;; Invariant: a knob with depth D owns indices [$startIdx, $startIdx + D - 1]
-;;            in the flat raw map.  Slices across knobs must not overlap.
-;;
-;; Example: (mkCTK (mkContinSpec 0.0 1.0 2.0 5) 0)
-;;          This knob owns raw indices 0..4.
+(= (getContinStepSize (mkContinSpec $mean $step $exp $depth)) $step)
+
+(= (getContinExpansion (mkContinSpec $mean $step $exp $depth)) $exp)
+
+(= (getContinDepth (mkContinSpec $mean $step $exp $depth)) $depth)
+
+;; The tree stores the first raw index. The map also records the node path.
 (: ContinTreeKnob Type)
 (: mkCTK (-> ContinSpec Number ContinTreeKnob))
+(: ContinOwner Type)
+(: mkContinOwner (-> NodeId ContinTreeKnob ContinOwner))
+(: ContinMap Type)
+(: mkContinMp (-> (List Atom) ContinMap))
 
-;;   Argument: one mkCTK record. ctkSpec returns its search specification;
-;;   ctkStartIdx returns the first flat-field index owned by the knob.
-(= (ctkSpec     (mkCTK $spec $startIdx)) $spec)
-(= (ctkStartIdx (mkCTK $spec $startIdx)) $startIdx)
+;; Read the search parameters from the knob in the tree.
+;; $spec -- Continuous search parameters.
+;; $start -- First raw index of the knob.
+;; Returns: The continuous specification.
+(= (getKnobSpec (mkCTK $spec $start)) $spec)
 
-;; ------------------------------------------------------------------------------
-;; Raw Continuous Trit Field: mkContinTritField
-;; ------------------------------------------------------------------------------
-;; Represents a single coordinate in the flat discrete map (mkDscMp).
-;; A continuous knob of depth D produces exactly D of these, at consecutive offsets.
-;;
-;; Fields:
-;;   $ownerId : Atom   — identifier of the owning knob (e.g. a NodeId)
-;;   $offset  : Number — 0-based position within the knob's slice (0 <= offset < depth)
-;;
-;; Example for a bias knob at depth 5:
-;;   (mkContinTritField bias 0) ... (mkContinTritField bias 4)
+;; Expose the same specification when pairing an owner with its map key.
+;; $owner -- Identifier of the owning node.
+;; $knob -- Continuous tree knob.
+;; Returns: The specification of the owned knob.
+(= (getKnobSpec (mkContinOwner $owner $knob)) (getKnobSpec $knob))
+
+;; Locate the first trit of this knob in the instance.
+;; $spec -- Continuous search parameters.
+;; $start -- First raw index of the knob.
+;; Returns: The zero-based start index.
+(= (getKnobIndex (mkCTK $spec $start)) $start)
+
+;; Each expanded trit has three settings. Stop is the default.
 (: ContinTritField Type)
 (: mkContinTritField (-> Atom Number ContinTritField))
 
-;;   Argument: one mkContinTritField. continFieldOwner returns the owning
-;;   knob/node identity; continFieldOffset returns this trit's local position.
-(= (continFieldOwner  (mkContinTritField $owner $offset)) $owner)
-(= (continFieldOffset (mkContinTritField $owner $offset)) $offset)
+;; Count the three choices for one trit, Stop, Left and Right.
+;; $owner -- Identifier of the owning node.
+;; $offset -- Zero-based position in the slice.
+;; Returns: mkMultip with cardinality three.
+(= (getKnobMultip (mkContinTritField $owner $offset)) (mkMultip 3))
 
-;; ------------------------------------------------------------------------------
-;; Discrete map interface — getKnobMultip / getKnobDefault
-;; ------------------------------------------------------------------------------
-;; The generic representation layer (knob-representation.metta) queries any knob
-;; through `getKnobMultip` and `getKnobDefault`.  Adding clauses here for
-;; `mkContinTritField` supplies the multiplicity and default interface.
-;; The stepper, builder, and schema modules provide decoding and validation.
+;; Use Stop as the initial setting for each trit.
+;; $owner -- Identifier of the owning node.
+;; $offset -- Zero-based position in the slice.
+;; Returns: mkDiscSpec with setting zero.
+(= (getKnobDefault (mkContinTritField $owner $offset)) (mkDiscSpec 0))
 
-;; Multiplicity is always 3: a trit takes values 0 (STOP), 1 (LEFT), 2 (RIGHT).
-;;   $knob: continuous trit field; returns mkMultip 3.
-(= (getKnobMultip (mkContinTritField $owner $offset))
-   (mkMultip 3))
-
-;; Default is 0 (STOP).
-;; Consequence: the all-default instance decodes every knob to its exact mean.
-;;   $knob: continuous trit field; returns its STOP default as mkDiscSpec 0.
-(= (getKnobDefault (mkContinTritField $owner $offset))
-   (mkDiscSpec 0))
-
-;; Raw map key stores the field cardinality, not the default trit.
-;;   $knob: continuous trit field; returns raw-map cardinality mkDiscSpec 3.
+;; Describe a single trit as a discrete field with three choices.
+;; $owner -- Identifier of the owning node.
+;; $offset -- Zero-based position in the slice.
+;; Returns: mkDiscSpec with cardinality three.
 (= (getKnobSpec (mkContinTritField $owner $offset)) (mkDiscSpec 3))

@@ -196,3 +196,84 @@
 (= (sInstsToExp (cons $scoredInst $rest) $acc)
 (let $instExp (sInstToExpr $scoredInst)
      (sInstsToExp $rest (cons-atom $instExp $acc))))
+
+;; Check each coordinate against its cardinality, including inactive values.
+;; $fields -- Ordered field records.
+;; $values -- Raw settings in field order.
+;; Returns: True if each field has exactly one legal setting.
+(= (areFieldValuesValid $fields $values)
+   (case ($fields $values)
+     (
+      ((() ()) True)
+      (((cons $field $more) (cons $value $rest))
+       (if (isFiniteNatural $value)
+           (if (< $value (fieldCardinality $field)) (areFieldValuesValid $more $rest) False) False))
+      ($bad False))))
+
+;; Reset activation at each knob and zero the remaining values after Stop.
+;; $fields -- Ordered field records.
+;; $values -- Raw settings in field order.
+;; $active -- True while no earlier trit in this slice is Stop.
+;; Returns: The settings with inactive values set to zero.
+(= (fieldCanonicalValues $fields $values $active)
+   (case ($fields $values)
+     (
+      ((() ()) ())
+      (((cons $field $more) (cons $value $rest))
+       (let $now (if (== (fieldOffset $field) 0) True $active)
+         (cons (if $now $value 0)
+               (fieldCanonicalValues $more $rest (and $now (not (== $value 0))))))))))
+
+;; Validate the schema before canonicalizing an external instance.
+;; $schema -- Field schema to validate.
+;; $instance -- Full instance of raw settings.
+;; Returns: A canonical instance or a schema or instance error.
+(= (canonicalizeInstance $schema $instance)
+   (if (isFieldSchemaValid $schema)
+       (canonicalizeValidatedInstance $schema $instance)
+       (mkCEvalError "InvalidFieldSchema")))
+
+;; Check the settings against a validated schema.
+;; $schema -- Previously validated field schema.
+;; $instance -- Full instance of raw settings.
+;; Returns: A canonical instance or an InvalidInstance error.
+(= (canonicalizeValidatedInstance $schema $instance)
+   (case $instance
+     (((mkInst $values)
+       (if (areFieldValuesValid (schemaFields $schema) $values)
+           (mkInst (fieldCanonicalValues (schemaFields $schema) $values True))
+           (mkCEvalError "InvalidInstance")))
+      ($bad (mkCEvalError "InvalidInstance")))))
+
+;; Read the declared default of each coordinate.
+;; $fields -- Ordered field records.
+;; Returns: The default settings in field order.
+(= (fieldDefaults $fields) (List.map fieldDefault $fields))
+
+;; Construct the initial instance from a valid schema.
+;; $schema -- Field schema to validate.
+;; Returns: An instance of field defaults or an InvalidFieldSchema error.
+(= (schemaDefaultInstance $schema)
+   (if (isFieldSchemaValid $schema) (mkInst (fieldDefaults (schemaFields $schema))) (mkCEvalError "InvalidFieldSchema")))
+
+;; Distinguish inactive children from active Stop values for the model.
+;; $fields -- Ordered field records.
+;; $values -- Raw settings in field order.
+;; $active -- True while no earlier trit in this slice is Stop.
+;; Returns: One active or inactive observation per field.
+(= (fieldObservationRows $fields $values $active)
+   (case ($fields $values)
+     (((() ()) ())
+      (((cons $field $more) (cons $value $rest))
+       (let $now (if (== (fieldOffset $field) 0) True $active)
+         (cons (if $now (mkActiveField (fieldIndex $field) $value) (mkInactiveField (fieldIndex $field)))
+               (fieldObservationRows $more $rest (and $now (not (== $value 0))))))))))
+
+;; Expose active values and inactive positions to the model.
+;; $schema -- Field schema to validate.
+;; $instance -- Full instance of raw settings.
+;; Returns: The ordered observations or a validation error.
+(= (instanceModelView $schema $instance)
+   (case (canonicalizeInstance $schema $instance)
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      ((mkInst $values) (fieldObservationRows (schemaFields $schema) $values True)))))
