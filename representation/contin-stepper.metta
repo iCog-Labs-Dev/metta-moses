@@ -5,8 +5,22 @@
 ;; Returns: A decoded mkCEvalOk number or mkCEvalError.
 (= (getContin $instance $spec $start)
    (case $instance
-     (((mkInst $values) (getContin $spec $values $start False))
+     (((mkInst $values)
+       (if (and (isContinSpecValid $spec) (isFiniteNatural $start))
+           (if (== (get-metatype $values) Expression)
+               (continStepper $spec (List.takeNFrom $start (getContinDepth $spec) $values))
+               (mkCEvalError "InvalidInstance"))
+           (mkCEvalError "InvalidContinSpec")))
       ($bad (mkCEvalError "InvalidInstance")))))
+
+;; Decode a standalone slice with no extra settings.
+;; $spec -- Continuous search parameters.
+;; $trits -- All settings for one knob.
+;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+(= (getContin $spec $trits)
+   (if (isContinSpecValid $spec)
+       (continStepper $spec $trits)
+       (mkCEvalError "InvalidContinSpec")))
 
 ;; Require finite parameters, a positive step and expansion, and a positive integer depth.
 ;; Check numeric types before comparisons because and evaluates both arguments.
@@ -26,6 +40,20 @@
 ;; Returns: True if every trit is Stop, Left or Right.
 (= (areContinTritsValid $trits)
    (foldl-atom $trits True $acc $trit (and (once (is-member $trit (0 1 2))) $acc)))
+
+;; Check the whole slice, including trits after Stop, then start at the mean.
+;; $spec -- Continuous search parameters validated by the caller.
+;; $trits -- Raw settings for one knob.
+;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+(= (continStepper $spec $trits)
+   (if (== (List.checkedLength $trits) (getContinDepth $spec))
+       (if (areContinTritsValid $trits)
+           (continCheckedNumber (catch
+             (continStepper (py-call (builtins.float (getContinMean $spec)))
+               (py-call (builtins.float (getContinStepSize $spec))) True True
+               (py-call (builtins.float (getContinExpansion $spec))) $trits)))
+           (mkCEvalError "InvalidTrit"))
+       (mkCEvalError "InvalidSliceLength")))
 
 ;; Follow the trits until Stop. Expand the step until the first reversal, then refine the value.
 ;; As in classic MOSES, an unused next step can overflow while the final value stays finite.
@@ -56,35 +84,6 @@
                     (let $r (if $allLeft (py-call (operator.truediv $step (py-call (operator.mul $exp 2.0)))) $step)
                       (continStepper (py-call (operator.add $val $r))
                         (py-call (operator.truediv $r 2.0)) False False $exp $tail)))))))))
-
-;; Decode a standalone slice with no extra settings.
-;; $spec -- Continuous search parameters.
-;; $trits -- All settings for one knob.
-;; Returns: A decoded mkCEvalOk number or mkCEvalError.
-(= (getContin $spec $trits)
-   (getContin $spec $trits 0 True))
-
-;; Validate the specification before using its depth. Check even the trits after Stop.
-;; $spec -- Continuous search parameters.
-;; $values -- Standalone slice or instance settings.
-;; $start -- First raw index of the knob.
-;; $exact -- True when the entire input must match the knob depth.
-;; Returns: A decoded mkCEvalOk number or mkCEvalError.
-(= (getContin $spec $values $start $exact)
-   (if (and (isContinSpecValid $spec) (isFiniteNatural $start))
-       (if (or $exact (== (get-metatype $values) Expression))
-           (let* (($depth (getContinDepth $spec))
-                  ($trits (if $exact $values (List.takeNFrom $start $depth $values))))
-             (if (== (List.checkedLength $trits) $depth)
-                 (if (areContinTritsValid $trits)
-                     (continCheckedNumber (catch
-                       (continStepper (py-call (builtins.float (getContinMean $spec)))
-                         (py-call (builtins.float (getContinStepSize $spec))) True True
-                         (py-call (builtins.float (getContinExpansion $spec))) $trits)))
-                     (mkCEvalError "InvalidTrit"))
-                 (mkCEvalError "InvalidSliceLength")))
-           (mkCEvalError "InvalidInstance"))
-       (mkCEvalError "InvalidContinSpec")))
 
 ;; Reset inactive trits to Stop without changing the slice length.
 ;; $trits -- Trits in slice order.

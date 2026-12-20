@@ -146,23 +146,22 @@
 ;; Returns: The decoded leaf and updated cursor, or mkCEvalError.
 (= (getCandidateKnob $knob $owner (mkCandidateCursor $index $values $entries))
    (let* (($spec (getKnobSpec $knob))
-          ($start (getKnobIndex $knob))
-          ;; The cursor already points to the first trit of this knob.
-          ($result (getContin $spec $values 0 False)))
-     (if (or (== $result (mkCEvalError "InvalidContinSpec")) (not (isFiniteNatural $start)))
-         (mkCEvalError "InvalidContinSpec")
+          ($start (getKnobIndex $knob)))
+     (if (and (isContinSpecValid $spec) (isFiniteNatural $start))
          (if (== $index $start)
              (case $entries
                (((cons ($spec (mkContinOwner $owner $knob)) $rest)
-                 (case $result
-                   (((mkCEvalOk $value)
-                     (let $depth (getContinDepth $spec)
+                 (let* (($depth (getContinDepth $spec))
+                        (($slice $remaining) (List.splitAt $depth $values)))
+                   (case (continStepper $spec $slice)
+                     (((mkCEvalOk $value)
                        (mkCandidateResult (mkTree (mkNode $value) ())
-                         (mkCandidateCursor (+ $index $depth) (List.drop $depth $values) $rest))))
-                    ((mkCEvalError "NonFinite") (mkCEvalError "NonFinite"))
-                    ($badValue (mkCEvalError "InvalidInstance")))))
+                         (mkCandidateCursor (+ $index $depth) $remaining $rest)))
+                      ((mkCEvalError "NonFinite") (mkCEvalError "NonFinite"))
+                      ($badValue (mkCEvalError "InvalidInstance"))))))
                 ($badMap (mkCEvalError "InvalidRawFieldMap"))))
-             (mkCEvalError "InvalidFieldSlices")))))
+             (mkCEvalError "InvalidFieldSlices"))
+         (mkCEvalError "InvalidContinSpec"))))
 
 ;; Siblings consume the remaining settings in order. Stop at the first error.
 ;; $children -- Unprocessed child trees.
