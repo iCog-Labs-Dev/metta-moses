@@ -255,7 +255,8 @@
                           ((mkCTable $map $labels $totalWeight) $complexityRatio))
    (getCscore (mkCTable $map $labels $totalWeight) $tree
               $complexityRatio &bscoreCache))
-;; Incremental scoring uses the same training weights as batch scoring.
+;; The boosted (scorer complexityRatio) context carries the current training weights
+;; to the same getCscore overload used for batch scoring.
 (= (scoreMaterializedTree $tree
                           ((mkAdaBoostScorer $table $ensemble) $complexityRatio))
    (getCscore (mkAdaBoostScorer $table $ensemble) $tree
@@ -492,7 +493,8 @@
 
 ;; (: hillClimbing (-> DemeSpace (TruthTableBScore $a) Instance $Scorer (Instance DemeSpace $state)))
 ;; The second slot of `mkParams` carries the arguments the chosen scorer needs:
-;;   applyComplexityBasedScore        -- () or a precision run's raw target
+;;   applyComplexityBasedScore        -- ()
+;;                                      or a precision run's raw target
 ;;   applyMutualInformationBasedScore -- ($miConfi $prePenalty $preMinActivation
 ;;                                        $preMaxActivation $prePositive $scorerType),
 ;;                                       or () to fall back to the defaults
@@ -507,8 +509,8 @@
             ($representation (getDemeRep $demeSpace))
             ($disc (getDiscMap $representation))
             (($cpxCoeff $size $iTable) (getTTableParams $tTableBscorer))
-            ;; Precision has a different score range from logical loss.
-            ;; The run supplies its classic precision target through mkParams.
+            ;; Exact experts can score above zero. Use the precision target from mkParams.
+            ;; Ordinary Boolean and AdaBoost candidates keep the loss target of zero.
             ($targetScore (case $iTable
                             (((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $scorerArgs)
                              ($other 0))))
@@ -652,6 +654,7 @@
 
         ;; Keep the action optimizer's internal scorer payload distinct from
         ;; the canonical lifecycle context used by Boolean runs.
+        ;; Boolean boosting uses (scorer complexityRatio), preserving the tagged scorer.
         ($incrementalContext
           (case $iTable
             (;; Uncompressed table (ITable)

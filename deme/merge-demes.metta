@@ -136,6 +136,9 @@
 ;;   $demeId: The id of the deme.
 ;;   $scoringContext: The input table (mkITable ...) or the action context (mkActionCtx ...).
 ;; Return: (List (Exemplar $a)) - List of exemplars with scored trees.
+;;
+;; A boosted context carries the CTable and the weights for this expansion.
+;; Save its behavioral vector with the exemplar so the archive can be rescored after promotion.
 ;; (: demeToTrees (-> Representation (InstanceSet $a) DemeId $scoringContext (List (Exemplar $a))))
 (= (demeToTrees $rep (mkSInstSet ()) $demeId $scoringContext) ())
 (= (demeToTrees $rep (mkSInstSet (cons $si $sil)) $demeId $scoringContext)
@@ -266,14 +269,19 @@
       (mergeCandidates $xs $updatedMetaPop)))
 
 ;; Merges a deme's candidates into a metapopulation, processing through sorting, deduplication, trimming, tree conversion, filtering, dominance removal, merging, and resizing.
-;; The ordinary path finalizes each deme before recursing. The boost path
-;; reuses the candidate preparation and archive finalization steps below.
 ;; The hyperparameters come from &params.
 ;; Params:
 ;;   $demes: List of demes to process.
 ;;   $scoringContext: (mkITable $columns $labels) for a Boolean run, (mkActionCtx ...) for an action run.
 ;;   $metapop: Ordered set of existing exemplars.
 ;; Return: Updated and resized metapopulation.
+;;
+;; Shared steps
+;; 1. prepareDemeCandidates sorts, trims and materializes one optimized deme.
+;; 2. The merge filters and inserts the resulting exemplars into the archive.
+;; 3. finalizeMergedMetapop applies diversity and resizes the archive.
+;; Ordinary runs do all three steps per deme. Boosting prepares every deme, then
+;; merges and finalizes one batch. See mergeBoostedDemes for the promotion rationale.
 ;; (: mergeDemes (-> Expression $scoringContext (OS (Exemplar $a)) (OS (Exemplar $a))))
 (= (mergeDemes $demes $scoringContext $metapop)
     (if (== $demes ()) $metapop
@@ -299,8 +307,18 @@
     )
 )
 
-;; Prepare one optimized deme for either merge path. Sort and trim its instances,
-;; then materialize the survivors as exemplars. Store the trimmed instances for diagnostics.
+;; Prepare candidates from one optimized deme for either merge path.
+;;
+;; Per-deme processing
+;; 1. Sort the scored instances, keep the top unique candidates, and trim low scores.
+;; 2. Materialize the surviving instances as trees and attach their behavioral scores.
+;; This corresponds to the per-deme work in classic merging.cc, metapopulation::merge_demes
+;; and deme_to_trees. Even a boosted batch prepares each deme individually.
+;;
+;; Parameters
+;;   $demeSpace - Space containing one deme's representation, ID, and scored instance set.
+;;   $scoringContext - Table or tagged scorer used to build the behavioral vectors.
+;; Returns a list of exemplars. The deme space keeps the trimmed instances for diagnostics.
 (= (prepareDemeCandidates $demeSpace $scoringContext)
         (let*
         (
@@ -333,22 +351,47 @@
         )
           $potCandidates))
 
-;; Classic collects candidates from all demes in one expansion, then merges,
-;; promotes, and rescores before it applies diversity and resizes the archive.
-;; See moses/moses/metapopulation/merging.cc, metapopulation::merge_demes.
-;; The caller supplies its tree lookup because expand-deme loads after this module.
-;; Return: (updated scorer, updated archive).
+;; Merge one expansion's demes as a single candidate batch for boosting.
+;;
+;; Why one batch
+;; Classic metapopulation::merge_demes (moses/metapopulation/merging.cc) collects trees
+;; from all demes, removes already-known trees, and calls ensemble::add_candidates once.
+;; Promoting inside the ordinary per-deme recursion would apply boostPromote to each deme.
+;; For three demes and boostPromote = 1, that could admit three trees in one expansion.
+;; The first promotion would also change the weights while later demes still hold scores
+;; calculated with the old weights. The outcome would depend on which deme merged first.
+;; Here all new candidates compete for one promotion budget using scores from the same expansion.
+;; A better candidate in a later deme can win. An early deme can also receive zero promotions.
+;;
+;; After promotion
+;; Rescore the archive with the new weights, restore score order, then apply diversity and resize.
+;; The next expansion uses those weights, which shift the search toward patterns the current
+;; ensemble misses or has yet to cover.
+;;
+;; Parameters
+;;   $demes - All optimized deme spaces produced by this expansion.
+;;   $scorer - mkAdaBoostScorer or mkExactExpertScorer before promotion.
+;;   $metaPop - Ordered archive at the start of this merge.
+;;   $containsTree - Predicate (exemplars, tree) -> Bool, supplied by the caller.
+;;                   Passing it lets merge-demes load before the lookup in expand-deme.
+;; Returns (updated scorer, updated archive) or an error from promotion or reweighting.
 (= (mergeBoostedDemes $demes $scorer $metaPop $containsTree)
    (let* (
           ($batch (List.flatten (map-atom $demes $deme (prepareDemeCandidates $deme $scorer))))
-          ;; A changed score or deme ID still represents the same program.
+          ;; Classic scored_combo_tree_equal deduplicates the batch by tree. get_new_candidates
+          ;; in merging.cc checks archive membership by tree as well.
+          ;; getNewCandidates uses OS.contains on whole exemplars. A change in score or deme ID
+          ;; can make the same program look new there. Compare only trees in the archive and batch.
+          ;; Keep the first copy, then insert distinct trees in composite-score order before dominance.
+          ;; When dominated candidates are retained, this order guides exact-expert admission
+          ;; and breaks AdaBoost ties on raw score.
           ($newCandidates
            (foldl-atom $batch () $acc $candidate
              (let $tree (getExemplarTree $candidate)
                (if (or ($containsTree $metaPop $tree) ($containsTree $acc $tree))
                    $acc
-                   (cons $candidate $acc)))))
-          ($retained (candidatesAfterDominance (reverse $newCandidates)))
+                   (OS.insert compareExemplar $candidate $acc)))))
+          ($retained (candidatesAfterDominance $newCandidates))
          )
      (if (== $retained ())
          ($scorer $metaPop)
@@ -370,13 +413,18 @@
                           ($failure $failure)))))))))
            (case $training
              ((($nextScorer $weights)
-               ;; Classic rescores the saved vectors. Restore their score order
-               ;; before diversity and resizing use the archive.
+               ;; Update saved scores with the new weights. Rebuild the score order before
+               ;; diversity or resizing reads the first and last archive entries.
                ($nextScorer (finalizeMergedMetapop
                               (mergeCandidates (rescoreMetapop $merged $weights) ()))))
               ($failure $failure)))))))
 
-;; Apply the existing diversity, diagnostics, and resize steps to a merged archive.
+;; Apply archive-wide operations after insertion and any boosted rescoring.
+;;
+;; Parameters
+;;   $updatedMetaPop - Archive ordered by compareExemplar with the current composite scores.
+;; Returns the archive after diversity and resizing. Ordinary merges call this per deme.
+;; Boosted merges call it once after rescoring the batch.
 (= (finalizeMergedMetapop $updatedMetaPop)
         (let*
         (

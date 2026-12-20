@@ -199,8 +199,9 @@
     (preScorer (0 1) (weightedPrecisionTable) 1.0 0.5 1.0 True 100.0 Weight)
     0.7142857142857143)
 
-;; Classic precision_bscore::do_score. A selects masses 4 and 2 with
-;; contributions +1 and -1. The skipped pattern keeps its own zero entry.
+;; Fixture for classic precision_bscore::do_score on compressed Boolean data.
+;; Each map entry holds (positive mass, negative mass). A selects masses 4 and 2
+;; with contributions +1 and -1. The skipped pattern keeps its own zero entry.
 (= (precisionSelectionTable)
    (mkCTable (((True False) (3 1)) ((True True) (0 2)) ((False True) (2 0))) (A B Output) 8))
 
@@ -221,7 +222,8 @@
      (0.25 1.0 1.0) (Weighted (1.0 1.0 1.0)))
    (mkBScore (0.0 0.0 0.0 0.0)))
 
-;; Follow two updates to cover both the factor threshold and the saved wnorm.
+;; Follow two exact-expert weight updates. The factor above one cannot increase a pattern's
+;; mass directly. The stored wnorm lets the next update undo the previous normalization.
 !(assertEqual
    (let ($weights $wnorm) (updatePrecisionWeights (1.0 1.0) 1.0 (0.5 2.0))
      (updatePrecisionWeights $weights $wnorm (0.5 2.0)))

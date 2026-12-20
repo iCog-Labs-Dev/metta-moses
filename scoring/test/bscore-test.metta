@@ -278,11 +278,13 @@
         ($bc (mkBCScore (createTruthTableBScore 0.1 $ct)))
        )
    (assertEqual (minImprove $bc) 0.25))
-;; Classic sums weighted row scores and flat trailing penalties.
+;; Multiply the first three pattern scores by their weights and add the unweighted -0.5.
+;; An empty weight list sums the entire behavioral vector.
 !(assertEqual (sumBScore (mkBScore (0 -1 0 -0.5)) (1.0 2.0 4.0)) -2.5)
 !(assertEqual (sumBScore (mkBScore (0 -1 -0.5)) ()) -1.5)
 !(assertEqual
    (case (sumBScore (mkBScore (-1)) (1.0 1.0))
      (((Error $source $message) $message) ($other UnexpectedResult)))
    "Behavioral score too small!")
+;; AdaBoost divides the missed weight by the number of original patterns.
 !(assertEqual (getError (mkBScore (0 -1 0 -1)) (1.0 1.0 1.0 1.0)) 0.5)

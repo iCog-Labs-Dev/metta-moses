@@ -40,8 +40,8 @@
      ((getScore $score) (cachedCandidateScore ($scorer 0) $tree)))
    (1.0 ()))
 
-;; Run two simple overlapping experts through one batch. Overlap is allowed:
-;; both A and B only pick positive rows in this fixture.
+;; Build an optimized deme fixture for one selector on the supplied precision scorer.
+;; $label names the leaf, and $name gives the fixture its own deme ID.
 (= (exactExpertFixtureDeme $label $name $scorer)
    (let* (($tree (mkTree (mkNode $label) ()))
           ($rep (mkRep (mkKbMap (mkDscMp ())) $tree))
@@ -53,6 +53,8 @@
 !(resetSubtreeCache)
 !(try-apply-flag --boost-promote=2)
 !(try-apply-flag --boost-expalpha=4)
+;; Both rules select only positive rows and can overlap. For these tied scores,
+;; compareExemplar inserts the later distinct tree B ahead of A in the shared batch.
 !(assertEqual
    (let* (($itable (mkITable ((False False True True) (False True False True) (False True True True))
                              (A B Out)))
@@ -69,7 +71,22 @@
                             (< (abs-math (- (getScore (getExemplarCscore $candidate)) 0.7)) 0.000001))
            ((size-atom $members) $rescored (cleanedExemplar $model))))
         ($failure $failure))))
-   (quote (2 (True True) ((OR A B) 1.0))))
+   (quote (2 (True True) ((OR B A) 1.0))))
+
+;; One promotion slot is shared across all demes. B outranks A and its duplicate
+;; from a different deme must leave the archive with only two distinct trees.
+!(set-param boostPromote 1)
+!(assertEqual
+   (let* (($table (cTable ((False False True True) (False True False True) (False True True True)) (A B Out)))
+          ($scorer (createExactExpertScorer $table (0.5 1.0 1.0)))
+          ($a (exactExpertFixtureDeme A "lower-expert" $scorer))
+          ($_ (setDemeInstances $a ((mkSInst (mkPair (mkInst ()) (mkCscore 1.0 1 0.0 0.25 0.75))))))
+          ($b (exactExpertFixtureDeme B "higher-expert" $scorer))
+          ($duplicate (exactExpertFixtureDeme B "duplicate-expert" $scorer))
+          (($updated $archive) (mergeBoostedDemes ($a $b $duplicate) $scorer () metapopContainsTree)))
+     ((size-atom $archive) (preOrder (getExemplarTree (getExactExpertModel $updated 0)))))
+   (2 B))
+!(set-param boostPromote 2)
 
 ;; Start from the empty ensemble. With zero expansions its OR selects nothing,
 ;; which yields the port's worst-score floor when minimum activation is positive.
@@ -94,7 +111,9 @@
       ($other UnexpectedResult)))
    "Precision scorer, invalid activation bounds. The minimum activation must be greater than zero, and the maximum activation must be greater than or equal to the minimum activation.")
 
-;; An invalid sample-weight column reaches the caller as a table error.
+;; A named demo reaches the CTable check for an invalid sample-weight column.
+;; The CSV loader validates its own weight header before compression.
 !(set-param min-rand-input 0.5)
-!(set-param score-weight Unknown)
+!(set-param inputFile "")
+!(set-param scoreWeight Unknown)
 !(assertEqual (moses) (Error Unknown "Unknown weight column"))

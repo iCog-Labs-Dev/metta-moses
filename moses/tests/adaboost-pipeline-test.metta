@@ -1,9 +1,12 @@
 !(import! &self ../../deme/demeSpaceName.py)
 !(import! &self ../../moses-imports)
 
+;; Use four distinct inputs with unit mass. Each single-column predictor misses one input.
 (= (boostFixtureTable)
    (mkITable ((False False True True) (False True False True) (False True True True)) (A B Out)))
 
+;; Params: $label names the candidate leaf, $name gives it a deme ID, and $scorer supplies the weights.
+;; Return: An optimized deme fixture with one scored instance for the given candidate.
 (= (boostFixtureDeme $label $name $scorer)
    (let* (
           ($tree (mkTree (mkNode $label) ()))
@@ -28,18 +31,19 @@
         ($other BadContext))))
    (0 (1.0 1.0 1.0 1.0) (mkBScore (0 -1 0 0))))
 
-;; Promote once across both demes, then rescore the saved candidates.
+;; Equal composite scores put the later distinct tree B first in the shared batch.
+;; Promote B once and check that A's different missed pattern is downweighted by 1/sqrt(3).
 !(assertEqual
    (let* ((($context $seed $target) (problemContext))
           ($scorer (mergeContextFor $context))
           ($demes ((boostFixtureDeme A "boost101" $scorer) (boostFixtureDeme B "boost102" $scorer)))
           (($updatedScorer $archive) (mergeBoostedDemes $demes $scorer () metapopContainsTree))
           ((mkAdaBoostScorer $table (mkEnsemble $members $weights $tolerance)) $updatedScorer)
-          ($other (List.head (filter-atom $archive $candidate (== (preOrder (getExemplarTree $candidate)) B))))
+          ($other (List.head (filter-atom $archive $candidate (== (preOrder (getExemplarTree $candidate)) A))))
           ($raw (getScore (getExemplarCscore $other)))
           ($model (getAdaBoostModel $updatedScorer 0)))
      ((size-atom $members) (< (abs-math (- $raw -0.5773503)) 0.000001) (cleanedExemplar $model)))
-   (1 True (A -1)))
+   (1 True (B -1)))
 
 ;; The next expansion receives the previous promotion and its row weights.
 !(assertEqual

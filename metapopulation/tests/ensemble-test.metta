@@ -1,6 +1,7 @@
 !(import! &self ../../deme/demeSpaceName.py)
 !(import! &self ../../moses-imports)
 
+;; Make an exemplar for a leaf. $score is its raw composite score and $bscore is the vector payload.
 (= (boostCandidate $label $score $bscore)
    (mkExemplar (mkTree (mkNode $label) ()) (mkDemeId "test")
      (mkCscore $score 0 0 0 $score) (mkBScore $bscore)))
@@ -87,7 +88,7 @@
                    (times 1.0 (plus -0.5 (impulse B)))))
            -2)))
 
-;; Classic updates the scores in place, leaving diversity to change order.
+;; Rescoring keeps the tree, deme ID and behavioral vector. The merge restores archive order afterward.
 !(assertEqual
    (let $archive (rescoreMetapop
           ((boostCandidate A -1 (-1 0)) (boostCandidate B -1 (0 -1))) (2.0 1.0))
@@ -96,3 +97,42 @@
         (getScore (getExemplarCscore $candidate))
         (getExemplarBScore $candidate))))
    ((A -2.0 (mkBScore (-1 0))) (B -1.0 (mkBScore (0 -1)))))
+
+;; For this OR table, either input alone selects two positive patterns.
+(= (exactExpertTable)
+   (cTable ((False False True True) (False True False True) (False True True True))
+           (A B Out)))
+
+;; Exact experts start with an empty ensemble, one weight per pattern and unit normalization.
+!(assertEqual
+   (let (mkExactExpertScorer $table $activationParams (mkEnsemble $members $weights $tolerance) $wnorm)
+        (createExactExpertScorer (exactExpertTable) (0.5 1.0 1.0))
+     ($activationParams $members $weights $wnorm))
+   ((0.5 1.0 1.0) () (1.0 1.0 1.0 1.0) 1.0))
+
+;; TRUE selects a negative and is skipped. A is exact even below 75% activation.
+;; Dividing its two selected weights by 4 leaves raw mass 2.5 before normalization.
+!(resetSubtreeCache)
+!(assertEqual
+   (let* (($scorer (createExactExpertScorer (exactExpertTable) (0.75 1.0 1.0)))
+          ($candidate (boostCandidate A 0 ()))
+          ((mkExactExpertScorer $table $params (mkEnsemble $members $weights $tolerance) $wnorm)
+           (addExactExperts $scorer ((boostCandidate TRUE 1 ()) $candidate (boostCandidate B 0 ())) 1 4.0)))
+     ($members (sort-atom $weights) $wnorm))
+   (((mkEnsembleMember (boostCandidate A 0 ()) 1.0)) (0.4 0.4 1.6 1.6) 0.625))
+
+;; An accepted selector needs one training weight per compressed pattern.
+!(assertEqual
+   (case (addExactExperts
+           (mkExactExpertScorer (exactExpertTable) (0.5 1.0 1.0)
+             (mkEnsemble () (1.0) 0.000001) 1.0)
+           ((boostCandidate A 0 ())) 1 4.0)
+     (((Error $source $message) $message) ($other UnexpectedResult)))
+   "Unexpected size of weight array!")
+
+;; Overlapping experts form an OR. Model scoring uses the original table and both unit weights.
+!(assertEqual
+   (let* (($scorer (createExactExpertScorer (exactExpertTable) (0.5 1.0 1.0)))
+          ($updated (addExactExperts $scorer ((boostCandidate A 0 ()) (boostCandidate B 0 ())) 2 4.0)))
+     (cleanedExemplar (getExactExpertModel $updated 0)))
+   (quote ((OR A B) 1.0)))

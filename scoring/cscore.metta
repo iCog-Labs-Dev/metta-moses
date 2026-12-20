@@ -34,15 +34,34 @@
 (= (getCscore (mkCTable $map $labels $totalWeight) $tree $complexityRatio $scoreSpace)
    (getCscore $tree $complexityRatio (scoreTree (mkCTable $map $labels $totalWeight) $tree $scoreSpace)))
 
-;; A candidate uses the current boost weights. The saved bscore stays raw.
+;; Score an AdaBoost candidate with the current training weights.
+;;
+;; Scoring
+;; Compute Boolean losses on the original table, then sum them with the training weights.
+;; The saved pattern losses stay raw so another round can sum them with new weights.
+;;
+;; Parameters
+;;   mkAdaBoostScorer - Original CTable and one training weight per pattern.
+;;   $tree - Candidate program. $complexityRatio is the run's complexity setting.
+;;   $scoreSpace - Existing scoreTree cache argument.
+;; Returns the weighted Boolean loss with the tree's complexity penalty in a Cscore.
 (= (getCscore (mkAdaBoostScorer $table (mkEnsemble $members $weights $tolerance))
               $tree $complexityRatio $scoreSpace)
    (let $bscore (scoreTree $table $tree $scoreSpace)
      (if-error $bscore (worstCscore)
        (penalizedCscore (sumBScore $bscore $weights) (treeComplexity $tree) $complexityRatio))))
 
-;; The precision vector has a weighted divisor. sumBScore applies the
-;; matching training weights to its pattern entries and adds the offset as-is.
+;; Score a candidate exact expert under the current training weights.
+;;
+;; Scoring
+;; The precision vector uses a weighted selected-mass divisor. sumBScore applies the
+;; same training weights to the pattern entries, then adds the correction directly.
+;;
+;; Parameters
+;;   mkExactExpertScorer - CTable, precision settings, and current weight vector.
+;;   $tree - Candidate selector. $complexityRatio gives the tree's complexity penalty.
+;;   $scoreSpace - Common getCscore argument. This overload calls scorePrecisionTree directly.
+;; Returns weighted precision with its complexity penalty in a Cscore.
 (= (getCscore (mkExactExpertScorer $table $activationParams
                 (mkEnsemble $members $weights $tolerance) $wnorm)
               $tree $complexityRatio $scoreSpace)
@@ -50,16 +69,28 @@
      (if-error $bscore (worstCscore)
        (penalizedCscore (sumBScore $bscore $weights) (treeComplexity $tree) $complexityRatio))))
 
-;; Keep the existing penalties and recompute the penalized score from the new raw score.
-;; Matches composite_score::set_score in classic.
+;; Replace the raw score after an archive weight update, as in classic composite_score::set_score.
+;;
+;; Parameters
+;;   mkCscore - Current raw score, complexity, both penalties, and penalized total.
+;;   $score - New behavioral sum calculated with the updated training weights.
+;; Returns a Cscore with the same complexity and penalty fields and a recalculated penalized total.
 (= (setRawScore (mkCscore $raw $complexity $complexityPenalty $diversityPenalty $penalizedScore) $score)
    (updatePenalizedScore
      (mkCscore $score $complexity $complexityPenalty $diversityPenalty $penalizedScore)
      False))
 
-;; Use the unweighted score of the full vote. Classic rounds the weighted mean
-;; of member complexities to the nearest integer using the trees' vote weights.
-;; See scoring_base.cc, bscore_base::get_complexity.
+;; Build the composite score for the combined model in either boosting mode.
+;;
+;; Complexity calculation
+;; Classic bscore_base::get_complexity rounds the member-weighted mean to the nearest integer.
+;; AdaBoost uses vote weights. Exact experts use unit weights. An empty model has zero complexity.
+;;
+;; Parameters
+;;   Ensemble member list - Exemplars with their member weights.
+;;   $bscore - Flat behavioral vector for the combined model on the original table.
+;;   $complexityRatio - Run setting that converts complexity into a penalty.
+;; Returns a Cscore with the flat behavioral sum and the combined model's complexity penalty.
 (= (getEnsembleCscore () $bscore $complexityRatio)
    (penalizedCscore (sumBScore $bscore) 0 $complexityRatio))
 (= (getEnsembleCscore (cons $first $rest) $bscore $complexityRatio)

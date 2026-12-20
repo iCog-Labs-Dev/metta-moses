@@ -34,6 +34,7 @@
 !(try-apply-flag --complexityRatio=1.5)
 !(assertEqual (param complexityRatio) 1.5)
 
+;; Check that the classic numeric switch enables boosting and the hyphenated limit reaches the registry.
 !(try-apply-flag --boost=1)
 !(try-apply-flag --boost-promote=2)
 !(assertEqual ((param boost) (param boostPromote)) (True 2))

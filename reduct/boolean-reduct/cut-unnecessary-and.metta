@@ -21,10 +21,13 @@
             ($parent $current False)
             (let*
               (
-                  ($parentSec (map-atom $parent $p (removeEmptyAND $p)))
+                  ;; Drop `Nothing` emitted by `removeEmptyAND` on empty `(AND)` children.
+                  ;; Without filtering, `(AND X2 (AND))` becomes `(AND X2 Nothing)`, which
+                  ;; escapes `cleanTree` and aborts scoring when `varColumn` fails on `Nothing`.
+                  ($parentSec (filter-atom (map-atom $parent $p (removeEmptyAND $p)) (!= Nothing)))
                   ($currentSec (if (=== $parent $current)
                                    $parentSec
-                                   (map-atom $current $c (removeEmptyAND $c))))
+                                   (filter-atom (map-atom $current $c (removeEmptyAND $c)) (!= Nothing))))
                   (($guardSet $child) (getLiteralChildren $currentSec))
                   ;; plain if, NOT if-decons-expr-custom: its (eval $then)
                   ;; deep-normalizes the returned tree data, firing
@@ -54,7 +57,7 @@
                           ($parentSec $currentSec False)
                       )
                   )
-                  ($parentSec $currentSec (!= $current $currentSec))
+                  ($parentSec $currentSec (or (!= $parent $parentSec) (!= $current $currentSec)))
               )
             )))
 )

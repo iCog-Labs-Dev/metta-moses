@@ -1,6 +1,9 @@
 ;; Invoke the shared optimizer with the argument shape required by the
 ;; domain scorer. Action scoring carries its raw target separately because
 ;; hill climbing optimizes the penalized score while terminating on raw score.
+;;
+;; Exact-expert scoring also supplies a raw target. Its Boolean optimizer branch
+;; passes that target in mkParams alongside the usual scoring object.
 (= (optimizeDeme $demeSpace $context $inst $optimize)
    (case $context
       (
@@ -28,6 +31,9 @@
       (mkActionCtx $nTrials $cpxRatio 0)))
 
 ;; Adapt the public problem context to the optimizer's existing input shape.
+;;
+;; For exact experts, mkOptimizerContext carries $maxScore with the scorer.
+;; This lets the deme optimizer stop at the precision target supplied by the run.
 (= (optimizerContextFor $context $maxScore)
    (case $context
      (((mkActionCtx $nTrials $cpxRatio $targetScore) (mkOptimizerContext $context $maxScore))
@@ -43,6 +49,9 @@
 
 ;; Adapt the public problem context to the candidate materializer used by
 ;; `demeToTrees` during the shared merge.
+;;
+;; For boosting, pass the full scorer with its training weights. The scorer tag
+;; selects the batch merge and the behavioral score to save for each tree.
 (= (mergeContextFor $context)
    (case $context
      (((mkActionCtx $nTrials $cpxRatio $targetScore) (mkActionCtx $nTrials $cpxRatio $targetScore))
@@ -256,8 +265,17 @@
 ;; A zero-deme configuration intentionally disables expansion.
 (= (expansionEnabled $nDeme) (> $nDeme 0))
 
-;; Choose the model for the run's target-score check. Classic uses the
-;; combined tree's flat score during boosting.
+;; Choose the exemplar whose raw score is compared with the complete-run target.
+;;
+;; Selection rules
+;; - AdaBoost uses the combined vote. Exact experts use the OR of their selectors.
+;; - Both ensembles score the resulting tree on the original table, as in classic MOSES.
+;; - Ordinary runs use the archive exemplar with the highest raw score.
+;;
+;; Parameters
+;;   $context - Run context containing the current scorer and complexity ratio.
+;;   $metaPop - Archive of selectable exemplars in composite-score order.
+;; Returns the model exemplar for the stopping check, or () for an empty ordinary archive.
 (= (runChampion $context $metaPop)
    (case $context
      ((($prune $fsAlgo (mkTruthTableBScore $ratio $size (mkAdaBoostScorer $table $ensemble)) $itable)
@@ -268,7 +286,13 @@
        (getExactExpertModel (mkExactExpertScorer $table $activationParams $ensemble $wnorm) $ratio))
       ($other (if (== $metaPop ()) () (bestRawExemplar $metaPop))))))
 
-;; Return the combined model as a singleton result for a boosted run.
+;; Package the final result for the caller.
+;;
+;; Parameters
+;;   $context - Run context whose scorer identifies the output mode.
+;;   $metaPop - Archive used to assemble the ordinary result list.
+;;   $champion - Combined model in boosted runs, or best raw exemplar in ordinary runs.
+;; Returns a singleton list for a boosted run or the usual finishMetapop result.
 (= (finishRun $context $metaPop $champion)
    (case $context
      ((($prune $fsAlgo (mkTruthTableBScore $ratio $size (mkAdaBoostScorer $table $ensemble)) $itable)
@@ -279,8 +303,20 @@
         ($champion))
        ($other (finishMetapop $metaPop $champion)))))
 
-;; Return (next run context, updated archive, model for the target-score check).
-;; A boosted merge saves the new ensemble and training weights in the next context.
+;; Merge the optimized demes produced by one expansion.
+;;
+;; Flow
+;; - Ordinary runs merge the demes and update their best raw exemplar.
+;; - Boosted runs merge one batch and replace the scorer inside the run context.
+;; - The next expansion trains with the updated weights. Stopping uses the flat score
+;;   of the combined model returned by runChampion.
+;;
+;; Parameters
+;;   $demes - Optimized deme spaces from this expansion.
+;;   $context - Run configuration and the scorer used to optimize those demes.
+;;   $metaPop - Archive before the expansion.
+;;   $champion - Previously tracked raw best exemplar or ensemble model.
+;; Returns (next context, updated archive, champion) or a merge error.
 (= (mergeExpansion $demes $context $metaPop $champion)
    (let* (($scorer (mergeContextFor $context))
           ($boosted
@@ -313,6 +349,7 @@
                       () $initialEvaluations)))
 
 (= (runMosesCounted $maxGen $maxScore $metaPop $nExpansion $nDeme $context $optimize $visits $cumulativeEvaluations)
+   ;; This pre-expansion check can return the initial model without evaluating a deme.
    (let $rawChampion (runChampion $context $metaPop)
      (if (or (<= $maxGen 0)
            (or (rawTargetReached $rawChampion $maxScore)

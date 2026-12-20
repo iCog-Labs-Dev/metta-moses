@@ -28,7 +28,8 @@
 ;; quote guards: with the AND/OR/NOT eval clauses registered
 ;; (scoring/boolean-ops), bare (AND OR ...) tuples and var-headed ($r)
 ;; emissions would compile as calls in any file loaded after them.
-;; Keep the empty plus node as a call in the printed AdaBoost tree.
+;; If the tree is a childless plus node, print (plus) as a zero-argument call.
+;; It is the empty AdaBoost vote's numeric sum, like the childless Boolean operator calls above.
 (= (preOrder (mkTree (mkNode $r) ())) (if (once (is-member $r (quote (AND OR plus)))) (quote ($r)) $r))
 (= (preOrder (mkKnob (mkNullVex $tree) $lsk $i)) ())
 (= (preOrder (mkKnob (mkTree $node $children) $lsk $i)) (preOrder (mkTree $node $children)))

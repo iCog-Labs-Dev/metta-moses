@@ -87,8 +87,10 @@
 !(import! &self feature-selection/incremental)
 !(import! &self feature-selection/random-feature-selection)
 !(import! &self scoring/precision-bscore)
-;; Composite scoring calls the candidate precision scorer in boosted pre runs.
+;; Load precision scoring before cscore. PeTTa compiles the exact-expert
+;; getCscore overload with a call to the already defined scorePrecisionTree.
 !(import! &self scoring/cscore)
+;; Action-domain behavioral + composite scoring (needs bscore/cscore above).
 !(import! &self scoring/action-score)
 
 ;; ---- Representation ----
@@ -142,6 +144,8 @@
 !(import! &self metapopulation/exemplar-selection)
 !(import! &self metapopulation/diversity)
 !(import! &self metapopulation/metapopulation)
+;; Ensemble promotion and model builders use scorer and archive helpers above.
+;; Load them before the deme merge and expansion modules that call them.
 !(import! &self metapopulation/ensemble)
 
 !(import! &self representation/instance)

@@ -192,13 +192,21 @@
 !(add-atom &params (diversityNormalize True))
 !(add-atom &params (diversityCache False))
 
+;; ---- Ensemble Boosting ----
 ;; Classic: moses/main/problem-params.cc, boost and boost-promote.
-;; boostPromote counts promotions across a full expansion of demes.
+;;
+;; Ensemble settings
+;;   boost - Enables AdaBoost for Boolean classification or exact experts for problem pre.
+;;   boostPromote - Limits admissions across all demes produced by one expansion.
 !(add-atom &params (boost False))
 !(add-atom &params (boostPromote 1))
 
-;; Classic pre problem. Register the CLI names directly for the generic parser.
-;; alpha is the activation penalty strength, not the expert update factor.
+;; Classic pre problem. These names can be set directly through the CLI.
+;;
+;; Exact-expert settings
+;;   boost-expalpha - Factor for reweighting exact-expert training patterns.
+;;   min-rand-input and max-rand-input - Bounds on the selected fraction of the table.
+;;   alpha - Activation penalty strength. Use a positive minimum when alpha is positive.
 !(add-atom &params (boost-expalpha 2.0))
 !(add-atom &params (min-rand-input 0.0))
 !(add-atom &params (max-rand-input 1.0))

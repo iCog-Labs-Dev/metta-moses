@@ -29,6 +29,7 @@
 ;; -------- Flag dispatch --------
 
 ;; Tries to interpret $arg as --name=value; applies the override if so.
+;; Boost accepts True or 1. The classic --boost-promote spelling sets boostPromote.
 ;; Recognizes --help / -h and prints all registered parameters before
 ;; halting the process. Anything else is silently ignored so unrelated
 ;; argv entries (the script path, the -s flag, etc.) don't cause errors.

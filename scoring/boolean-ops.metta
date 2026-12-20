@@ -14,7 +14,14 @@
 (= (OR  $args) (any $args))
 (= (NOT ($x))  (not $x))
 
-;; Combo vote operators used by the tree emitted by AdaBoost.
+;; Evaluate the Combo vote operators emitted by getAdaBoostTree.
+;;
+;; Operators and inputs
+;; - impulse takes one Boolean child and maps True/False to 1.0/0.0.
+;; - times takes two numeric children, usually the member weight and centered impulse.
+;; - plus sums its numeric children. The empty list gives a zero vote.
+;; - greaterThanZero takes a numeric sum and returns True only for a positive vote.
+;; All arguments follow the wrapped child-list shape used by evalSubtree.
 (= (greaterThanZero ($value)) (> $value 0))
 (= (plus $args) (List.sum $args))
 (= (times ($left $right)) (* $left $right))
