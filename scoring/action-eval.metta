@@ -84,7 +84,7 @@
            (evalActionNode $exp () $world))))
 
 ;; actionExp: Tree -> wrapped executable shape; the action analog of
-;; preOrderExp (scoring/boolean-ops), same clause structure
+;; preOrderExp (scoring/fitness), with the same handling of knobs,
 ;; including the mkKnob/mkNullVex passthroughs. Every node and every symbol
 ;; leaf becomes (op (children)) -- uniform dispatch; only grounded literals
 ;; (True/False, numbers such as repeat_n's count) stay bare. Emissions are
