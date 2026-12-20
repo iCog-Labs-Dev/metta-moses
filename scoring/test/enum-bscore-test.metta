@@ -125,3 +125,55 @@
 !(assertEqual
   (getCscore (gradedEnumScorer 0.9) (gradedEnumTree) 2.0 &bscoreCache)
   (mkCscore -1.71 3 1.5 0.0 -3.21))
+
+;; Use five input groups to check when a branch changes the grading weight.
+(= (effectiveEnumScorer $grading)
+   (mkEnumEffectiveBScore
+     (mkEnumGradedBScore
+       (mkEnumTableBScore
+         (cTable
+           ((1 (mkEnum "red")) (2 (mkEnum "red")) (3 (mkEnum "blue"))
+            (4 (mkEnum "green")) (5 (mkEnum "red")))
+           (x target) row< tableValue<)
+         (x))
+       $grading)))
+
+(= (effectiveEnumTree)
+   (buildTree
+     (quote (cond (greater_than_zero (times -1 x)) (mkEnum "yellow")
+                  (greater_than_zero (plus 2.5 (times -1 x))) (mkEnum "red")
+                  (greater_than_zero (plus 4.5 (times -1 x))) (mkEnum "green")
+                  (mkEnum "blue")))))
+
+;; The first branch matches nothing. The two successful branches lower the weight once each.
+!(assertEqual
+  (collapse (scoreTree (effectiveEnumScorer 0.9) (effectiveEnumTree) &bscoreCache))
+  ((mkBScore (0.0 0.0 -0.9 0.0 -0.81))))
+
+;; Weighted complexity truncates to 9. At ratio 2, the penalty is 4.5.
+!(assertEqual
+  (getCscore (effectiveEnumScorer 0.9) (effectiveEnumTree) 2.0 &bscoreCache)
+  (mkCscore -1.71 9 4.5 0.0 -6.21))
+
+;; A branch with only wrong predictions leaves the next weight at 1.
+!(assertEqual
+  (scoreTree (effectiveEnumScorer 0.9)
+    (buildTree (quote (cond (greater_than_zero (plus 2.5 (times -1 x))) (mkEnum "yellow")
+                           (greater_than_zero (plus 4.5 (times -1 x))) (mkEnum "green")
+                           (mkEnum "blue"))))
+    &bscoreCache)
+  (mkBScore (-1.0 -1.0 -1.0 0.0 -0.9)))
+
+;; A partly correct group lowers the fallback weight to 0.9.
+!(assertEqual
+  (scoreTree (mkEnumEffectiveBScore (mkEnumGradedBScore (noisyEnumScorer) 0.9))
+    (buildTree (quote (cond (greater_than_zero (plus 1.5 (times -1 x)))
+                           (mkEnum "red") (mkEnum "green"))))
+    &bscoreCache)
+  (mkBScore (-1.0 -0.9)))
+
+;; A fallback-only candidate scores all five groups at weight 1.
+!(assertEqual
+  (scoreTree (effectiveEnumScorer 0.9)
+    (buildTree (quote (cond (mkEnum "red")))) &bscoreCache)
+  (mkBScore (0.0 0.0 -1.0 -1.0 0.0)))

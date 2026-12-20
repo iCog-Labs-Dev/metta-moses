@@ -112,3 +112,53 @@
    (floor-math (gradedComplexity $tree $grading)))
 (= (bestPossibleScore (mkEnumGradedBScore $base $_)) (bestPossibleScore $base))
 (= (minImprove (mkEnumGradedBScore $_ $_)) -0.05)
+
+;; Effective Enum Scorer
+;; Stores a graded enum scorer.
+(: EnumEffectiveBScore Type)
+(: mkEnumEffectiveBScore (-> EnumGradedBScore EnumEffectiveBScore))
+
+;; Return one score per compressed group.
+;; A matching branch marks the group done even when its answer is wrong.
+;; Multiply the next weight by the grading factor after any branch with a correct prediction.
+(= (scoreTree (mkEnumEffectiveBScore (mkEnumGradedBScore (mkEnumTableBScore $compressed $labels) $grading)) $tree $_)
+   (let (mkTree (mkNode $root) $_) $tree
+     (case $root
+       (((mkEnum $_)
+          (scoreTree (mkEnumTableBScore $compressed $labels) $tree ()))
+        (cond
+          (let* (
+             (($_ $children) (preOrderExp $tree))
+             ($groups
+               (map-atom $compressed ($inputs $answers)
+                 ((mkITable (map-atom $inputs $value ($value)) $labels) $answers False 0.0))))
+            (mkBScore (effectiveScores $children $groups $grading 1.0))))
+        ($other (Error $tree "Expected an enum constant or cond"))))))
+
+;; The fallback scores groups that are still unanswered.
+(= (effectiveScores () $groups $grading $weight)
+   (Error cond "Expected condition-answer pairs and an enum fallback"))
+(= (effectiveScores ($answer) $groups $grading $weight)
+   (map-atom $groups ($_ $answers $done $score)
+     (if $done
+         $score
+         (* $weight (- (Table.answerCount $answer $answers) (List.sum (Map.values $answers)))))))
+(= (effectiveScores (cons $condition (cons $answer $rest)) $groups $grading $weight)
+   (let ($updated $effective) (effectiveBranch $condition $answer $groups $weight)
+     (effectiveScores $rest $updated $grading (if $effective (* $weight $grading) $weight))))
+
+;; Score one branch across unanswered groups and record whether it got any answer right.
+(= (effectiveBranch $condition $answer $groups $weight)
+   (foldl-atom (reverse $groups) (() False) ($updated $effective) ($itable $answers $done $score)
+     (if $done
+         ((cons ($itable $answers $done $score) $updated) $effective)
+         (if (== (evalTableRow $condition $itable 0) True)
+             (let* (
+                ($correct (Table.answerCount $answer $answers))
+                ($newScore (* $weight (- $correct (List.sum (Map.values $answers))))))
+               ((cons ($itable $answers True $newScore) $updated) (or $effective (> $correct 0))))
+             ((cons ($itable $answers False $score) $updated) $effective)))))
+
+(= (getComplexity (mkEnumEffectiveBScore $base) $tree) (getComplexity $base $tree))
+(= (bestPossibleScore (mkEnumEffectiveBScore $base)) (bestPossibleScore $base))
+(= (minImprove (mkEnumEffectiveBScore $base)) (minImprove $base))
