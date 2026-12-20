@@ -124,8 +124,7 @@
                $col)
              (car-atom $hit)))))
 
-;; A conditional selects a branch separately for each table row.
-;; This walk avoids caching a partial column in the full-column subtree cache.
+;; Evaluate an expression for one row without writing to the column cache.
 (= (evalTableRow $exp $itable $row)
    (case $exp
      (((mkEnum $label) $exp)
@@ -135,7 +134,7 @@
             (if (== (get-metatype $exp) Expression)
                 (let ($op $children) $exp
                   (if (!= (collapse (match &self (tableRowOperator $op) True)) ())
-                      ;; Operator heads are live; quote keeps the children unevaluated.
+                      ;; Let the operator decide which children to evaluate.
                       (let $call (quote ($op $children $itable $row))
                         (reduce $call))
                       (let* (($values (map-atom $children $child (evalTableRow $child $itable $row)))

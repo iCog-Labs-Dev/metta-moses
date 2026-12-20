@@ -1,7 +1,8 @@
-;; Classic interpreter/interpreter.cc: mixed_eval's cond case.
-;; Keep children unevaluated: only the first matching answer or fallback runs.
+;; cond chooses which children to evaluate.
 !(add-atom &self (tableRowOperator cond))
 
+;; For one table row, evaluate condition-answer pairs in order.
+;; Return the first matching answer or the fallback.
 (= (cond () $itable $row)
    (Error cond "Expected condition-answer pairs and a fallback"))
 (= (cond ($fallback) $itable $row)
