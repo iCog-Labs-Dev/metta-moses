@@ -111,13 +111,17 @@
 !(import! &self representation/instance)
 !(import! &self representation/candidate)
 
+;; Continuous candidate reduction and scoring share the column evaluator.
 !(import! &self reduct/contin-reduct/contin-helpers)
 !(import! &self reduct/contin-reduct/reduce-identities)
 !(import! &self reduct/contin-reduct/reorder-commutative)
 !(import! &self reduct/contin-reduct/reduce-nary)
 !(import! &self reduct/contin-reduct/numeric-rules)
 !(import! &self reduct/contin-reduct/reduce-division)
+!(import! &self reduct/contin-reduct/fold-constants)
 !(import! &self reduct/contin-reduct/reduce-nonlinear)
+!(import! &self reduct/contin-reduct/classic-arithmetic)
+!(import! &self reduct/contin-reduct/contin-reduction)
 
 ;; ---- Action fitness packages ----
 ;; ttt-action-registration DEFINES the tic-tac-toe fitness functions
