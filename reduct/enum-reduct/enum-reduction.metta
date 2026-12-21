@@ -62,8 +62,10 @@
 
 ;; cleanCondTree: tree-level entry point (mirrors cleanActionTree).
 ;; Converts the candidate tree to a flat expression with preOrder,
-;; runs condReduce, then rebuilds the tree with buildTree.
+;; runs condReduce, and rebuilds the tree with buildTree only when reduction succeeds.
 (= (cleanCondTree $tree)
    (let* (($expr    (preOrder $tree))
           ($reduced (condReduce $expr)))
-     (buildTree $reduced)))
+     (case $reduced
+       (((Error $e $msg) (Error $e $msg))
+        ($other (buildTree $other))))))

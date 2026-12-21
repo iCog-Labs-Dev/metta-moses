@@ -28,26 +28,22 @@
          ;; Fewer than 5 elements: at most one (pred, label, else) triple.
          ;; Nothing to merge.
          $children
-         ;; At least 5 elements: check if we have two adjacent pairs.
+         ;; At least 5 elements, so after removing $p1 and $l1, $rest1 has >= 3 elements
+         ;; (two or more pairs remain). Check adjacent consequents.
          (let* ((($p1 $p1Tail) (decons-atom $children))
-                (($l1 $rest1)  (decons-atom $p1Tail)))
-           (if (< (size-atom $rest1) 3)
-               ;; Only one pair remains after $p1 $l1 (i.e. $rest1 is the else).
-               ;; No adjacent pair to compare: return unchanged.
-               $children
-               ;; Two or more pairs remain: check adjacent consequents.
-               (let* ((($p2 $p2Tail) (decons-atom $rest1))
-                      (($l2 $rest2)  (decons-atom $p2Tail)))
-                 (if (== $l1 $l2)
-                     ;; Adjacent consequents match: merge predicates under OR.
-                     ;; (OR $p1 $p2) stays as data when boolean-ops is not loaded.
-                     ;; When boolean-ops is loaded (full pipeline), it evaluates;
-                     ;; reduce-cond-arg will normalize the result via reduce-to.
-                     (reduceCondAdjacentCh
-                       (cons-atom (OR $p1 $p2) (cons-atom $l1 $rest2)))
-                     ;; No match: keep the first pair; recurse on the rest.
-                     (let $reducedRest (reduceCondAdjacentCh $rest1)
-                       (cons-atom $p1 (cons-atom $l1 $reducedRest))))))))))
+                (($l1 $rest1)  (decons-atom $p1Tail))
+                (($p2 $p2Tail) (decons-atom $rest1))
+                (($l2 $rest2)  (decons-atom $p2Tail)))
+           (if (== $l1 $l2)
+               ;; Adjacent consequents match: merge predicates under OR.
+               ;; (OR $p1 $p2) stays as data when boolean-ops is not loaded.
+               ;; When boolean-ops is loaded (full pipeline), it evaluates;
+               ;; reduce-cond-arg will normalize the result via reduce-to.
+               (reduceCondAdjacentCh
+                 (cons-atom (OR $p1 $p2) (cons-atom $l1 $rest2)))
+               ;; No match: keep the first pair; recurse on the rest.
+               (let $reducedRest (reduceCondAdjacentCh $rest1)
+                 (cons-atom $p1 (cons-atom $l1 $reducedRest))))))))
 
 ;; Entry point.
 (= (reduceCondAdjacent $expr)

@@ -18,26 +18,24 @@
      (if (== $n 1)
          ;; Singleton else clause: nothing to drop.
          $children
-         ;; At least 3 elements.
+         ;; At least 3 elements (isWellFormedCond guarantees odd length >= 1,
+         ;; and each recursive step removes 2 elements, so $rest has odd length >= 1).
          (let* ((($pred $afterPred) (decons-atom $children))
                 (($label $rest)    (decons-atom $afterPred)))
-           (if (== (% (size-atom $rest) 2) 0)
-               ;; Malformed (even arity after removing pred+label): return as-is.
-               $children
-               (if (== (size-atom $rest) 1)
-                   ;; This is the last (pred, label, else) triple.
-                   ;; $rest is a singleton containing the else value.
-                   (let $else (car-atom $rest)
-                     (if (== $label $else)
-                         ;; Last label matches else → drop this pair; return just else.
-                         ;; Use cons-atom $else () instead of ($else) to avoid calling
-                         ;; $else as a function when it is a live head symbol.
-                         (cons-atom $else ())
-                         ;; No match → keep as-is; rebuild with cons-atom.
-                         (cons-atom $pred (cons-atom $label (cons-atom $else ())))))
-                   ;; More pairs remain: keep this pair; recurse on rest.
-                   (let $reducedRest (reduceCondElseCh $rest)
-                     (cons-atom $pred (cons-atom $label $reducedRest)))))))))
+           (if (== (size-atom $rest) 1)
+               ;; This is the last (pred, label, else) triple.
+               ;; $rest is a singleton containing the else value.
+               (let $else (car-atom $rest)
+                 (if (== $label $else)
+                     ;; Last label matches else → drop this pair; return just else.
+                     ;; Use cons-atom $else () instead of ($else) to avoid calling
+                     ;; $else as a function when it is a live head symbol.
+                     (cons-atom $else ())
+                     ;; No match → keep as-is; rebuild with cons-atom.
+                     (cons-atom $pred (cons-atom $label (cons-atom $else ())))))
+               ;; More pairs remain: keep this pair; recurse on rest.
+               (let $reducedRest (reduceCondElseCh $rest)
+                 (cons-atom $pred (cons-atom $label $reducedRest))))))))
 
 ;; Entry point.
 (= (reduceCondElse $expr)
