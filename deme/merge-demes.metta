@@ -129,42 +129,31 @@
                    $candidate
                    $best))))))
 
-;; Converts the parts of a deme into a list of Exemplars by transforming each ScoredInstance into a scored tree.
-;; Params:
-;;   $rep: The representation of the deme.
-;;   (mkSInstSet ...): The scored instance set.
-;;   $demeId: The id of the deme.
-;;   $scoringContext: The input table (mkITable ...) or the action context (mkActionCtx ...).
-;; Return: (List (Exemplar $a)) - List of exemplars with scored trees.
-;; (: demeToTrees (-> Representation (InstanceSet $a) DemeId $scoringContext (List (Exemplar $a))))
-(= (demeToTrees $rep (mkSInstSet ()) $demeId $scoringContext) ())
-(= (demeToTrees $rep (mkSInstSet (cons $si $sil)) $demeId $scoringContext)
-(let*
-    (
-        ($cscore (getSInstScore $si))
-        ($inst (getInst $si))
-        ($tree
-          (case $scoringContext
-            (((mkActionCtx $nTrials $complexityRatio $targetScore)
-              (getCandidateHelper $inst (getRepTree $rep)))
-             ($other (getCandidate $rep $demeId $inst)))))
-        ($bscore (case $scoringContext
-                    (((mkITable $rows $labels) (scoreTree $scoringContext $tree &bscoreCache))
-                     ;; Action arm: tagged (mkActionCtx ...) context, disjoint from
-                     ;; the boolean (mkITable ...) arm above.
-                     ((mkActionCtx $nTrials $complexityRatio $targetScore) (scoreActionTree $tree $nTrials &actionScoreCache)))))
-        ($scoredTree (mkExemplar $tree $demeId $cscore $bscore))
-    )
+;; Reconstruct candidates in score order and retain the composite scores attached by the optimizer.
+;; $rep -- Deme representation.
+;; $instances -- Scored instances in their original order.
+;; $demeId -- Identifier of the source deme.
+;; $scoringContext -- Boolean table, continuous regression context or action context.
+;; Returns: Exemplars with valid behavioral vectors in input order.
+(= (demeToTrees $rep (mkSInstSet $instances) $demeId $scoringContext)
+   (let $context (case $scoringContext
+                   (((mkActionCtx $trials) (mkActionCtx $trials 0 0))
+                    ($other $scoringContext)))
+     (reverse
+       (foldl-atom $instances () $trees $si
+         (let* (($tree (materializeCandidateForContext $rep $demeId (getInst $si) $context))
+                ($behavior
+                  (case $context
+                    (((mkContinCtx $table $loss $coefficient)
+                      (case (continBscore $tree $context)
+                        ((($total (mkBScore $rows)) (mkBScore $rows))
+                         ($error $error))))
+                     ((mkITable $columns $labels) (scoreTree $context $tree &bscoreCache))
+                     ((mkActionCtx $trials $ratio $target) (scoreActionTree $tree $trials &actionScoreCache))))))
+           (case $behavior
+             (((mkCEvalError $reason) $trees)
+              ($valid (cons (mkExemplar $tree $demeId (getSInstScore $si) $valid) $trees)))))))))
 
-    (cons $scoredTree (demeToTrees $rep (mkSInstSet $sil) $demeId $scoringContext))
-    )
-)
-
-(= (demeToTrees $rep (mkSInstSet ()) $demeId (mkActionCtx $nTrials))
-   ())
-(= (demeToTrees $rep (mkSInstSet (cons $si $sil)) $demeId (mkActionCtx $nTrials))
-   (demeToTrees $rep (mkSInstSet (cons $si $sil)) $demeId
-      (mkActionCtx $nTrials 0 0)))
 ;; Filters a list of Exemplars, keeping only those not already in the metaPop (ordered set).
 ;; Params:
 ;;   (List (Exemplar $a)): List of exemplars to filter.
@@ -260,7 +249,7 @@
 ;; The hyperparameters come from &params.
 ;; Params:
 ;;   $demes: List of demes to process.
-;;   $scoringContext: (mkITable $columns $labels) for a Boolean run, (mkActionCtx ...) for an action run.
+;;   $scoringContext -- Boolean table, continuous regression context or action context.
 ;;   $metapop: Ordered set of existing exemplars.
 ;; Return: Updated and resized metapopulation.
 ;; (: mergeDemes (-> Expression $scoringContext (OS (Exemplar $a)) (OS (Exemplar $a))))

@@ -17,7 +17,11 @@
           ($demeIds (createDemeIds $nExpansion $nDeme))
          )
      (case $context
-       (((mkActionCtx $nTrials $cpxRatio $targetScore) (createDeme $nDeme $demeIds $tree (param actions) (param perceptions)))
+       (((mkContinCtx $table $loss $coefficient)
+         (case (createRepresentation $nDeme $tree)
+           (((mkCEvalError $reason) ())
+            ($reps (createDemeSpaces $demeIds $reps)))))
+        ((mkActionCtx $nTrials $cpxRatio $targetScore) (createDeme $nDeme $demeIds $tree (param actions) (param perceptions)))
         (($prune $fsAlgo $truthTableBScore $itable) (createDeme $nDeme $demeIds $tree $itable $fsAlgo $prune () (param fsScorerType)))))))
 
 (= (createSelectedDemes $exemplar $nExpansion $nDeme (mkActionCtx $nTrials $cpxRatio))
@@ -27,7 +31,8 @@
 ;; Adapt the public problem context to the optimizer's existing input shape.
 (= (optimizerContextFor $context $maxScore)
    (case $context
-     (((mkActionCtx $nTrials $cpxRatio $targetScore) (mkOptimizerContext $context $maxScore))
+     (((mkContinCtx $table $loss $coefficient) $context)
+      ((mkActionCtx $nTrials $cpxRatio $targetScore) (mkOptimizerContext $context $maxScore))
       (($prune $fsAlgo $truthTableBScore $itable) $truthTableBScore))))
 
 (= (optimizerContextFor (mkActionCtx $nTrials $cpxRatio) $maxScore)
@@ -37,7 +42,8 @@
 ;; `demeToTrees` during the shared merge.
 (= (mergeContextFor $context)
    (case $context
-     (((mkActionCtx $nTrials $cpxRatio $targetScore) (mkActionCtx $nTrials $cpxRatio $targetScore))
+     (((mkContinCtx $table $loss $coefficient) $context)
+      ((mkActionCtx $nTrials $cpxRatio $targetScore) (mkActionCtx $nTrials $cpxRatio $targetScore))
       (($prune $fsAlgo $truthTableBScore $itable) $itable))))
 
 (= (mergeContextFor (mkActionCtx $nTrials $cpxRatio))
@@ -67,9 +73,12 @@
 ;; allowance. The temporary state is restored for direct optimizer callers.
 (= (optimizeDemeCounted $demeSpace $optimizerContext $optimize $localLimit)
    (let* (
-          ((mkRep (mkKbMap (mkDscMp $dscKbMp)) $tree)
-            (getDemeRep $demeSpace))
-          ($generatedList (createInitialInstance $dscKbMp))
+          ((mkRep (mkKbMap $map) $tree) (getDemeRep $demeSpace))
+          ;; Continuous knobs reserve a whole slice. Discrete knobs use one setting.
+          ((mkInst $generatedList)
+            (case $map
+              (((mkContinMp $entries) (schemaDefaultInstance (continFieldSchema $map)))
+               ((mkDscMp $dscKbMp) (mkInst (createInitialInstance $dscKbMp))))))
           ($_generated
             (if (param diagnostics)
                 (println! (GeneratedList: $generatedList))
@@ -156,8 +165,9 @@
          )
      (if (== $rawBest ())
          ()
-         (List.head
-           (demeToTrees $rep (mkSInstSet ($rawBest)) $demeId $mergeContext)))))
+         (case (demeToTrees $rep (mkSInstSet ($rawBest)) $demeId $mergeContext)
+           ((() ())
+            ((cons $best $rest) $best))))))
 
 ;; Fold the per-deme raw champions into one expansion-wide raw champion.
 (= (bestRawExemplarFromDemes $demes $mergeContext)

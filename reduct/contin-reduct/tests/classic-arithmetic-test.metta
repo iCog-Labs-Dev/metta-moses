@@ -405,3 +405,93 @@
               (mkCEvalOk 0.0))
 !(assertEqual (continEval (reduceContinTree (arithmeticTestTree (quote (c_mul (c_mul) 0)))) ())
               (mkCEvalError "ArityMismatch"))
+
+;; Score the default instance and recover its reduced tree and row losses through the shared merge.
+;; $expr -- Quoted input using x, z and y in classic argument order.
+;; $xs -- Values for the first feature in the two reference rows.
+;; Returns: The merged exemplars with their composite and behavioral scores.
+(= (scoreArithmeticCandidate $expr $xs)
+   (let* (($rep (representation (arithmeticTestTree $expr) 1 2 2))
+          ($inst (schemaDefaultInstance (continFieldSchema $rep)))
+          ($batch (mkSInstSet ((mkSInst (mkPair $inst (worstCscore))))))
+          ($context (mkContinCtx (mkITable ($xs (3 4) (1 2) (3 3)) (x z y target)) squared_error 0.5))
+          ($scored (transform $batch $rep regression $context 0.0)))
+     (demeToTrees $rep $scored regression $context)))
+
+;; Measured with MOSES f88ccd327, effort 2 and complexity ratio 2. The penalty uses the reduced tree.
+!(assertEqual (scoreArithmeticCandidate (quote (c_add x x)) (2 5))
+              ((mkExemplar (arithmeticTestTree (quote (c_add x x))) regression
+                           (mkCscore -50.0 2 1.0 0.0 -51.0) (mkBScore (-1.0 -49.0)))))
+!(assertEqual (scoreArithmeticCandidate (quote (c_add (c_mul x z) (c_mul x y))) (2 5))
+              ((mkExemplar (arithmeticTestTree (quote (c_mul (c_add z y) x))) regression
+                           (mkCscore -754.0 3 1.5 0.0 -755.5) (mkBScore (-25.0 -729.0)))))
+!(assertEqual (scoreArithmeticCandidate (quote (c_div x 2)) (2 5))
+              ((mkExemplar (arithmeticTestTree (quote (c_mul 0.5 x))) regression
+                           (mkCscore -4.25 2 1.0 0.0 -5.25) (mkBScore (-4.0 -0.25)))))
+;; Classic simplifies before evaluation, including at zero and negative inputs.
+!(assertEqual (scoreArithmeticCandidate (quote (c_exp (c_log x))) (0 -2))
+              ((mkExemplar (continLeafTree x) regression
+                           (mkCscore -34.0 1 0.5 0.0 -34.5) (mkBScore (-9.0 -25.0)))))
+!(assertEqual (scoreArithmeticCandidate (quote (c_div x x)) (0 -2))
+              ((mkExemplar (continLeafTree 1.0) regression
+                           (mkCscore -8.0 1 0.5 0.0 -8.5) (mkBScore (-4.0 -4.0)))))
+;; A target used as an input must fail before cancellation can hide the invalid label.
+!(assertEqual (scoreArithmeticCandidate (quote (c_div target target)) (2 5)) ())
+;; MeTTa retains the zero-numerator shortcut for a zero divisor. Failed rows exclude the candidate.
+!(assertEqual (scoreArithmeticCandidate (quote (c_div x (c_mul 0 y))) (0 0))
+              ((mkExemplar (arithmeticTestTree (quote (c_div x 0.0))) regression
+                           (mkCscore -18.0 3 1.5 0.0 -19.5) (mkBScore (-9.0 -9.0)))))
+!(assertEqual (scoreArithmeticCandidate (quote (c_div x 0)) (0 2)) ())
+
+;; Exercise the canonical linear tree measured from MOSES f88ccd327 for x+0.
+;; Classic sorts equal-depth knobs by descending mean. MeTTa stores them in tree order.
+;; The five groups below follow MeTTa order and change the same constants as the C++ probe.
+;; $xs -- Feature values for the two reference rows.
+;; Returns: The cache miss count and the merged trees with their raw and penalized scores.
+(= (mergeRegressionDeme $xs)
+   (let ($count $kept $merged) (mergeRegressionDeme $xs (3 3) 0.5)
+     ($count $merged)))
+
+;; Measure the retained instances separately from the final set of trees.
+;; $xs -- Feature values for the two reference rows.
+;; $targets -- Expected values for the two rows.
+;; $coefficient -- Complexity cost per node.
+;; Returns: Cache misses, retained instance count and merged trees with raw and penalized scores.
+(= (mergeRegressionDeme $xs $targets $coefficient)
+   (let* (($_clear (resetCandidateScoreCache))
+          ($tree (arithmeticTestTree (quote (c_add (c_mul (c_add (c_mul x 1) 0 (c_mul 0 x)) 1) 0))))
+          ($rep (representation $tree 1 2 5))
+          ($context (mkContinCtx (mkITable ($xs $targets) (x target)) squared_error $coefficient))
+          ($id (mkDemeId (numStr 1)))
+          ($space (createDemeSpace $rep $id))
+          ($trits
+                 ((0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0)
+                  (0 1 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0)
+                  (1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0)
+                  (2 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0)
+                  (2 1 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0)
+                  (2 2 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0)
+                  (0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2 0 0 0 0  0 0 0 0 0)
+                  (0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0  0 0 0 0 0)
+                  (2 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0  0 0 0 0 0)
+                  (0 0 0 0 0  2 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0)
+                  (2 0 0 0 0  2 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0)))
+          ($batch (map-atom $trits $values (mkSInst (mkPair (mkInst $values) (worstCscore)))))
+          (((mkSInstSet $scored) $count) (transformIncremental (mkSInstSet $batch) $rep $id $context))
+          ($_stored (setDemeInstances $space $scored))
+          ($merged (mergeDemes ($space) $context ()))
+          ((mkSInstSet $kept) (getDemeInstSet $space))
+          ($_reset (resetCandidateScoreCache)))
+     ($count (size-atom $kept) (map-atom $merged (mkExemplar $candidate $source $score $behavior)
+               ((preOrder $candidate) (getScore $score) (getPenScore $score))))))
+
+;; Quote the expected prefix expressions because arithmetic heads are live.
+;; Eleven instances produce seven distinct reduced trees and four cache hits.
+!(assertEqual (mergeRegressionDeme (2 5))
+              (quote (7 ((x -5.0 -5.5)
+                         ((c_add 1.0 x) -9.0 -10.0)
+                         (0.0 -18.0 -18.5)
+                         ((c_mul 1.5 x) -20.25 -21.25)
+                         ((c_mul 2.0 x) -50.0 -51.0)
+                         ((c_add 1.0 (c_mul 2.0 x)) -68.0 -69.5)
+                         ((c_mul 4.0 x) -314.0 -315.0)))))

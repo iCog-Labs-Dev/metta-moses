@@ -174,6 +174,37 @@
     $result)
   ((mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (mkCscore -5.0 1 0.5 0.0 -5.5)))
                 (mkSInst (mkPair (mkInst (0 1)) (mkCscore -5.0 1 0.5 0.0 -5.5))))) 1))
+;; Merge only scored programs with a valid behavioral vector.
+!(assertEqual
+  (demeToTrees (scoreTestRep)
+    (mkSInstSet ((mkSInst (mkPair (mkInst (0 9)) (worstCscore)))
+                 (mkSInst (mkPair (mkInst (0 0)) (mkCscore -5.0 1 0.5 0.0 -5.5)))))
+    regression (scoreTestContext))
+  ((mkExemplar (regressionFeatureTree) regression (mkCscore -5.0 1 0.5 0.0 -5.5) (mkBScore (-1.0 -4.0)))))
+
+;; Score only the default instance through the production incremental dispatcher.
+;; $deme -- Test deme prepared by shared expansion.
+;; $context -- Continuous scoring context.
+;; $initial -- Initial instance from the field schema.
+;; Returns: The optimizer result with the measured evaluation count.
+(= (scoreInitialProbe $deme $context $initial)
+   (let* (($set (mkSInstSet ((mkSInst (mkPair $initial (worstCscore))))))
+          (((mkSInstSet $rows) $count)
+           (transformIncremental $set (getDemeRep $deme) (getDemeId $deme) $context))
+          ($_ (setDemeInstances $deme $rows)))
+     ($initial $deme (False False False $initial 0 0 (worstCscore) 0 $count 0 1))))
+
+;; Use numStr for the ID as in deme-id-creation-test.metta. Score x+0 once and return x with both scores.
+!(assertEqual
+   (let* (($_clear (resetCandidateScoreCache))
+          ($ctx (scoreTestContext))
+          ($seed (mkTree (mkNode c_add) ((regressionFeatureTree) (regressionConstant 0))))
+          ($exemplar (mkExemplar $seed seed (worstCscore) (mkBScore ())))
+          ((($deme) $count) (expandSelectedExemplarCounted $exemplar 0 1 $ctx 0 scoreInitialProbe 1))
+          ($best (rawBestExemplarFromDeme $deme (mergeContextFor $ctx)))
+          ($_reset (resetCandidateScoreCache)))
+     ($count $best))
+   (1 (mkExemplar (regressionFeatureTree) (mkDemeId (numStr 1)) (mkCscore -5.0 1 0.5 0.0 -5.5) (mkBScore (-1.0 -4.0)))))
 
 ;; The last label always identifies the target, including tables with no features.
 !(assertEqual (materializeCandidateForContext (representation (regressionConstant 3) 1 2 2)
