@@ -2,41 +2,44 @@
 ;;                 Merge Demes                       ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-;; Removes adjacent duplicate ScoredInstances from a sorted list, keeping up to $topCnd unique instances.
-;; Two neighbours are duplicates when their penalized scores are equal and
-;; their materialized trees are equal.
-;; Params:
-;;    $rep, $id: Representation and deme id, used to materialize trees.
-;;    (List (ScoredInstance Cscore)): Sorted list of scored instances.
-;;    $topCnd: Maximum number of instances to keep.
-;; Return: (List (ScoredInstance Cscore)): List with adjacent duplicates removed, limited by $topCnd.
-;; (: removeDupInsts (-> Representation DemeId (List (ScoredInstance Cscore)) Number (List (ScoredInstance Cscore))))
-(= (removeDupInsts $rep $id () $topCnd) ())
-(= (removeDupInsts $rep $id (cons (mkSInst $x) $tail) $topCnd)
-   (if (== $tail ())
-       (if (> $topCnd 0) (cons (mkSInst $x) ()) ())
-       (let* (
-              (($next $rest) (decons-atom $tail))
-              ((mkSInst $y) $next)
-              ;; PeTTa does not reliably reduce Pair.second when it is nested
-              ;; directly inside another user-defined call.  Destructure both
-              ;; pairs once so score comparison and materialization receive
-              ;; concrete values instead of literal Pair.second expressions.
-              ((mkPair $xInst $xScore) $x)
-              ((mkPair $yInst $yScore) $y)
-              ($lengthOfTail (List.length $tail))
-             )
-         (if (> $topCnd 0)
-             (if (isApproxEq (getPenScore $xScore) (getPenScore $yScore))
-                 (let* (
-                        ($tr1 (getCandidate $rep $id $xInst))
-                        ($tr2 (getCandidate $rep $id $yInst))
-                       )
-                   (if (== $tr1 $tr2)
-                       (removeDupInsts $rep $id (cons (mkSInst $x) $rest) (min-atom ($topCnd $lengthOfTail)))
-                       (cons (mkSInst $x) (removeDupInsts $rep $id (cons (mkSInst $y) $rest) (- $topCnd 1)))))
-                 (cons (mkSInst $x) (removeDupInsts $rep $id (cons (mkSInst $y) $rest) (- $topCnd 1))))
-             ()))) )
+;; Compare adjacent instances without a regression context.
+;; $rep -- Representation for this deme.
+;; $id -- Deme identifier.
+;; $instances -- Instances sorted by penalized score.
+;; $limit -- Maximum number of distinct neighbors to retain.
+;; Returns: The first instance of each adjacent group, up to the limit.
+(= (removeDupInsts $rep $id $instances $limit)
+   (removeDupInsts $rep $id $instances $limit ()))
+
+;; Compare the same reduced candidates that the scorer uses, as in merging.cc.
+;; $rep -- Representation for this deme.
+;; $id -- Deme identifier.
+;; $instances -- Instances sorted by penalized score.
+;; $limit -- Remaining slots for distinct neighbors.
+;; $context -- Scoring context that supplies the regression feature order.
+;; Returns: The first instance of each adjacent group, up to the limit.
+(= (removeDupInsts $rep $id $instances $limit $context)
+   (if (<= $limit 0)
+       ()
+       (case $instances
+         (((cons $first (cons $next $rest))
+           (if (== $limit 1)
+               ($first)
+               (let* (($left (getPenScore (getSInstScore $first)))
+                      ($right (getPenScore (getSInstScore $next)))
+                      ;; SWI-Prolog cannot subtract infinities in isApproxEq.
+                      ($tied (if (and (isFiniteNumber $left) (isFiniteNumber $right))
+                                 (isApproxEq $left $right)
+                                 False))
+                      ($duplicate
+                        (if $tied
+                            (== (materializeCandidateForContext $rep $id (getInst $first) $context)
+                                (materializeCandidateForContext $rep $id (getInst $next) $context))
+                            False)))
+                 (if $duplicate
+                     (removeDupInsts $rep $id (cons $first $rest) $limit $context)
+                     (cons $first (removeDupInsts $rep $id (cons $next $rest) (- $limit 1) $context))))))
+          ($short $instances)))))
 
 ;; Extracts up to (param maxCandPerDeme) unique ScoredInstances from a sorted
 ;; InstanceSet, limited by (param nEval).
@@ -45,7 +48,16 @@
 ;;   (InstanceSet Cscore): Sorted set of scored instances.
 ;; Return: (List (ScoredInstance Cscore)): List of unique top-scoring instances.
 ;; (: keepTopUniqueCandidates (-> Representation DemeId (InstanceSet Cscore) (List (ScoredInstance Cscore))))
-(= (keepTopUniqueCandidates $rep $id (mkSInstSet $sortedSInstList))
+(= (keepTopUniqueCandidates $rep $id $sorted)
+   (keepTopUniqueCandidates $rep $id $sorted ()))
+
+;; Apply the evaluation and candidate limits to distinct neighbors.
+;; $rep -- Representation for this deme.
+;; $id -- Deme identifier.
+;; $sortedSInstList -- Instances sorted by penalized score.
+;; $context -- Scoring context for candidate reconstruction.
+;; Returns: The top instances after adjacent duplicate removal.
+(= (keepTopUniqueCandidates $rep $id (mkSInstSet $sortedSInstList) $context)
  (let*
  (
     ($nEval            (param nEval))
@@ -61,7 +73,7 @@
            (println! (Keep $uTopCnd Unique instances from
                            (List.length $sortedSInstList)))
            ()))
-    ($uniqueTopCandidates (removeDupInsts $rep $id $sortedSInstList $uTopCnd))
+    ($uniqueTopCandidates (removeDupInsts $rep $id $sortedSInstList $uTopCnd $context))
  )
  $uniqueTopCandidates
  ))
@@ -266,7 +278,7 @@
                    (println! (Demesize:
                                (List.length (second $sortedSInstList))))
                    ()))
-            ($unqCandidates (keepTopUniqueCandidates $rep $demeId $sortedSInstList))  ;;remove duplicates and limits the size by keeping the top scoring
+            ($unqCandidates (keepTopUniqueCandidates $rep $demeId $sortedSInstList $scoringContext))  ;;remove duplicates and limits the size by keeping the top scoring
             ($_ (if (param diagnostics)
                    (println! (KeptUniqueTopCandidates NewSize:
                                (List.length $unqCandidates)))

@@ -495,3 +495,15 @@
                          ((c_mul 2.0 x) -50.0 -51.0)
                          ((c_add 1.0 (c_mul 2.0 x)) -68.0 -69.5)
                          ((c_mul 4.0 x) -314.0 -315.0)))))
+
+;; MOSES f88ccd327 keeps four distinct reduced neighbors even when several instances reduce to x.
+!(assertEqual
+  (let* (($old (param maxCandPerDeme))
+         ($_limit (set-param maxCandPerDeme 4))
+         ($result (mergeRegressionDeme (2 5) (3 3) 0.5))
+         ($_restore (set-param maxCandPerDeme $old)))
+    $result)
+  (quote (7 4 ((x -5.0 -5.5)
+               ((c_add 1.0 x) -9.0 -10.0)
+               (0.0 -18.0 -18.5)
+               ((c_mul 1.5 x) -20.25 -21.25)))))
