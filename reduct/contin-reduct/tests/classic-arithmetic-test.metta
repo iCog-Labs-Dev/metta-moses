@@ -507,3 +507,40 @@
                ((c_add 1.0 x) -9.0 -10.0)
                (0.0 -18.0 -18.5)
                ((c_mul 1.5 x) -20.25 -21.25)))))
+
+;; MOSES retains nine instances before the raw score check. Only the constant zero has a finite loss.
+!(assertEqual (mergeRegressionDeme (1e20 5) (3 3) 0.5)
+              (7 9 ((0.0 -18.0 -18.5))))
+
+;; Force trimming when all scores overflow. The raw score check excludes every tree.
+!(assertEqual
+  (let* (($old (param minPoolSize))
+         ($_trim (set-param minPoolSize 0))
+         ($result (mergeRegressionDeme (2 5) (1e20 3) 0.5))
+         ($_restore (set-param minPoolSize $old)))
+    $result)
+  (7 11 ()))
+
+;; An infinite complexity penalty leaves the finite raw score eligible in MOSES.
+!(assertEqual
+  (let ($count $kept $merged) (mergeRegressionDeme (2 5) (3 3) 2.0000001388812345e38)
+    ($kept (size-atom $merged)
+           (size-atom (filter-atom $merged ($tree $raw $penalized) (== $penalized (py-call (float -inf)))))))
+  (8 7 5))
+
+;; MOSES keeps all seven trees when every penalized score is negative infinity.
+;; A small pool exercises both trimming bounds. Tied trees can appear in a different order.
+!(assertEqual
+  (let* (($old (param minPoolSize))
+         ($_trim (set-param minPoolSize 1))
+         (($count $kept $merged) (mergeRegressionDeme (2 5) (3 3) 1e308))
+         ($_restore (set-param minPoolSize $old)))
+    ($kept (size-atom $merged)))
+  (11 7))
+
+;; MOSES merging.cc rejects the lowest binary32 score and all nonfinite raw scores.
+!(assertEqual
+  (let $context (mkContinCtx (mkITable ((2 5) (3 3)) (x target)) squared_error 0.5)
+    (map-atom (-3.4028234663852886e38 (py-call (float nan)) (py-call (float inf)) (py-call (float -inf)))
+              $raw (isMergeScoreValid (mkCscore $raw 1 0.5 0.0 $raw) $context)))
+  (False False False False))

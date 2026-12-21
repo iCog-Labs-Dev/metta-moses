@@ -116,7 +116,7 @@
        ($topInst (List.head $sInstList))
        ($topScore (getSInstScore $topInst))
        ($topPenScore (getPenScore $topScore))
-       ($botSc (- $topPenScore (usefulScoreRange (param complexityTemperature))))
+       ($botSc (worstUsefulScore $topPenScore))
        ($filteredSInstList (filterDemeByScore $sInstList (- $demeSize 1) $botSc)))
        $filteredSInstList))))
 
@@ -141,6 +141,17 @@
                    $candidate
                    $best))))))
 
+;; Check the raw score before reconstruction, as in MOSES deme_to_trees.
+;; $score -- Composite score assigned by the optimizer.
+;; $context -- Scoring context for this deme.
+;; Returns: False for nonfinite regression scores or scores at or below very_worst_score (float::lowest).
+(= (isMergeScoreValid $score $context)
+   (case $context
+     (((mkContinCtx $table $loss $coefficient)
+       (let $raw (getScore $score)
+         (if (isFiniteNumber $raw) (> $raw -3.4028234663852886e38) False)))
+      ($other True))))
+
 ;; Reconstruct candidates in score order and retain the composite scores attached by the optimizer.
 ;; $rep -- Deme representation.
 ;; $instances -- Scored instances in their original order.
@@ -153,18 +164,21 @@
                     ($other $scoringContext)))
      (reverse
        (foldl-atom $instances () $trees $si
-         (let* (($tree (materializeCandidateForContext $rep $demeId (getInst $si) $context))
-                ($behavior
-                  (case $context
-                    (((mkContinCtx $table $loss $coefficient)
-                      (case (continBscore $tree $context)
-                        ((($total (mkBScore $rows)) (mkBScore $rows))
-                         ($error $error))))
-                     ((mkITable $columns $labels) (scoreTree $context $tree &bscoreCache))
-                     ((mkActionCtx $trials $ratio $target) (scoreActionTree $tree $trials &actionScoreCache))))))
-           (case $behavior
-             (((mkCEvalError $reason) $trees)
-              ($valid (cons (mkExemplar $tree $demeId (getSInstScore $si) $valid) $trees)))))))))
+         (let $score (getSInstScore $si)
+           (if (isMergeScoreValid $score $context)
+               (let* (($tree (materializeCandidateForContext $rep $demeId (getInst $si) $context))
+                      ($behavior
+                        (case $context
+                          (((mkContinCtx $table $loss $coefficient)
+                            (case (continBscore $tree $context)
+                              ((($total (mkBScore $rows)) (mkBScore $rows))
+                               ($error $error))))
+                           ((mkITable $columns $labels) (scoreTree $context $tree &bscoreCache))
+                           ((mkActionCtx $trials $ratio $target) (scoreActionTree $tree $trials &actionScoreCache))))))
+                 (case $behavior
+                   (((mkCEvalError $reason) $trees)
+                    ($valid (cons (mkExemplar $tree $demeId $score $valid) $trees)))))
+               $trees))))))
 
 ;; Filters a list of Exemplars, keeping only those not already in the metaPop (ordered set).
 ;; Params:
@@ -311,7 +325,8 @@
                    ()))
             ;; The all-time raw champion is tracked outside the selectable
             ;; archive, so normal resize semantics apply to every domain.
-            ($resizedMetapop (resizeMetapop $updatedMetaPop))
+            ;; Classic skips resizing when there are no new candidates.
+            ($resizedMetapop (if (== $retainedCandidates ()) $metapop (resizeMetapop $updatedMetaPop)))
             ($_ (if (param diagnostics)
                    (println! (Metapop size after resize:
                                (OS.length $resizedMetapop)))
