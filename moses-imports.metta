@@ -111,6 +111,14 @@
 !(import! &self representation/instance)
 !(import! &self representation/candidate)
 
+!(import! &self reduct/contin-reduct/contin-helpers)
+!(import! &self reduct/contin-reduct/reduce-identities)
+!(import! &self reduct/contin-reduct/reorder-commutative)
+!(import! &self reduct/contin-reduct/reduce-nary)
+!(import! &self reduct/contin-reduct/numeric-rules)
+!(import! &self reduct/contin-reduct/reduce-division)
+!(import! &self reduct/contin-reduct/reduce-nonlinear)
+
 ;; ---- Action fitness packages ----
 ;; ttt-action-registration DEFINES the tic-tac-toe fitness functions
 ;; (tttActionFitness / tttActionBestScore) but sets NO params -- loading it
