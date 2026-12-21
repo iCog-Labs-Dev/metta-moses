@@ -230,18 +230,26 @@
        $cachedScore
        (cachedScoreForTree $tree $rest)))
 
-;; Action candidate reconstruction uses the representation helper directly.
-;; The public getCandidate wrapper also consults treeSpace, which is cleared
-;; between lifecycle stages and can leave this counted path unresolved.
-(= (materializeCandidateForContext $rep $id $inst
-                                 (mkActionScoreContext $complexityRatio $nTrials))
-   (getCandidateHelper $inst (getRepTree $rep)))
-(= (materializeCandidateForContext $rep $id $inst
-                                   (mkActionCtx $nTrials $complexityRatio $targetScore))
-   (getCandidateHelper $inst (getRepTree $rep)))
+;; Decode each candidate with the feature order used by its scorer.
+;; $rep -- Representation for the current deme.
+;; $id -- Deme identifier for discrete candidates.
+;; $inst -- Raw knob settings.
+;; $context -- Scoring context with the target column last for regression.
+;; Returns: The candidate for both the score cache and the scorer, or a tagged error.
 (= (materializeCandidateForContext $rep $id $inst $context)
    (case $context
-     (($other (getCandidate $rep $id $inst)))))
+     (((mkContinCtx $table $loss $coefficient)
+       (case $table
+         (((mkITable $columns $labels)
+           (if (and (isExpression $labels) (!= $labels ()))
+               (finalizeContinCandidate $rep $inst (List.takeN (- (size-atom $labels) 1) $labels))
+               (mkCEvalError "InvalidTable")))
+          ((mkCEvalError $reason) (mkCEvalError $reason))
+          ($bad (mkCEvalError "InvalidTable")))))
+      ;; Action knobs live in the representation even after treeSpace has been cleared.
+      ((mkActionScoreContext $ratio $trials) (getCandidateHelper $inst (getRepTree $rep)))
+      ((mkActionCtx $trials $ratio $target) (getCandidateHelper $inst (getRepTree $rep)))
+      ($other (getCandidate $rep $id $inst)))))
 
 ;; Score a materialized program without reconstructing it through the
 ;; representation-specific scorer.
@@ -257,6 +265,17 @@
 (= (scoreMaterializedTree $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
    (getActionCscore $tree (mkActionCtx $nTrials)
                     $complexityRatio &actionScoreCache))
+
+;; Score a finalized continuous tree in the same context used by the candidate cache.
+;; $tree -- Reduced candidate or a tagged construction error.
+;; $table -- Numeric table including targets.
+;; $loss -- Regression loss.
+;; $coefficient -- Complexity cost per unit.
+;; Returns: A composite score or worstCscore.
+(= (scoreMaterializedTree $tree (mkContinCtx $table $loss $coefficient))
+   (case (continScoreTree $tree $table $loss $coefficient)
+     (((mkCEvalError $reason) (worstCscore))
+      ($score $score))))
 
 ;; New rows are marked explicitly with worstCscore. Structural comparison
 ;; states that invariant directly and cannot misclassify a legitimate, very

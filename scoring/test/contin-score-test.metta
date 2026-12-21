@@ -136,3 +136,63 @@
          (mkITable ((1) (3)) (feature_name target)) squared_error 1e308)
     ($raw $cost (isnan-math $penalty) (isnan-math $net)))
   (-9.0 0 True True))
+
+;; The optimizer keeps infinite scores. Evaluation errors still receive the worst score.
+!(assertEqual
+  (scoreMaterializedTree (regressionFeatureTree)
+    (mkContinCtx (mkITable ((1e20 2) (0 3)) (feature_name target)) squared_error 0.5))
+  (mkCscore (py-call (float -inf)) 1 0.5 0.0 (py-call (float -inf))))
+!(assertEqual
+  (scoreMaterializedTree (mkTree (mkNode c_exp) ((regressionFeatureTree)))
+    (mkContinCtx (mkITable ((1000) (0)) (feature_name target)) squared_error 0.0))
+  (worstCscore))
+
+;; Test the optimizer boundary with a decoded x+0. The scored tree reduces to x.
+(= (scoreTestRep)
+   (representation (mkTree (mkNode c_add) ((regressionFeatureTree) (regressionConstant 0))) 1 2 2))
+;; Use the same target and loss as the fixture at the top of this file.
+(= (scoreTestContext) (mkContinCtx (regressionCSV "target") squared_error 0.5))
+;; Classic behave_cscore.cc:63-85 assigns the worst score to failed candidates.
+!(assertEqual (scoreMaterializedTree
+                (mkTree (mkNode c_div) ((regressionConstant 1) (regressionConstant 0)))
+                (scoreTestContext))
+              (worstCscore))
+!(assertEqual (scoreMaterializedTree (mkCEvalError "InvalidInstance") (scoreTestContext))
+              (worstCscore))
+!(assertEqual (materializeCandidateForContext (scoreTestRep) regression (mkInst (0 0)) (scoreTestContext))
+              (regressionFeatureTree))
+!(assertEqual (transform (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (worstCscore)))))
+                         (scoreTestRep) regression (scoreTestContext) 0.0)
+              (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (mkCscore -5.0 1 0.5 0.0 -5.5))))))
+;; Distinct inactive tails produce the same tree. The shared cache charges one evaluation.
+!(assertEqual
+  (let* (($_clear (resetCandidateScoreCache))
+         ($batch (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (worstCscore)))
+                              (mkSInst (mkPair (mkInst (0 1)) (worstCscore))))))
+         ($result (transformIncremental $batch (scoreTestRep) regression (scoreTestContext)))
+         ($_reset (resetCandidateScoreCache)))
+    $result)
+  ((mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (mkCscore -5.0 1 0.5 0.0 -5.5)))
+                (mkSInst (mkPair (mkInst (0 1)) (mkCscore -5.0 1 0.5 0.0 -5.5))))) 1))
+
+;; The last label always identifies the target, including tables with no features.
+!(assertEqual (materializeCandidateForContext (representation (regressionConstant 3) 1 2 2)
+                regression (mkInst (0 0)) (mkContinCtx (mkITable ((3 3)) (target)) squared_error 0.0))
+              (regressionConstant 3.0))
+!(assertEqual (materializeCandidateForContext (scoreTestRep) regression (mkInst (0 0))
+                (mkContinCtx (malformedRegressionCSV) squared_error 0.0))
+              (malformedRegressionCSV))
+
+;; Classic reduces exp(log(x)) and x+0 to the same tree. The second batch reuses the first score.
+!(assertEqual
+  (let* (($_clear (resetCandidateScoreCache))
+         ($ctx (scoreTestContext))
+         ($seed (mkTree (mkNode c_exp) ((mkTree (mkNode c_log) ((regressionFeatureTree))))))
+         ($rep (representation $seed 1 2 2))
+         ($first (mkSInstSet ((mkSInst (mkPair (mkInst ()) (worstCscore))))))
+         ($next (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (worstCscore))))))
+         (($scored $count) (transformIncremental $first $rep regression $ctx))
+         (($cached $extra) (transformIncremental $next (scoreTestRep) regression $ctx))
+         ($_reset (resetCandidateScoreCache)))
+    ($count $extra $cached))
+  (1 0 (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (mkCscore -5.0 1 0.5 0.0 -5.5)))))))
