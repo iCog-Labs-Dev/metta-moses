@@ -1,5 +1,6 @@
 !(import! &self ../../utilities/general-helpers)
 !(import! &self ../../utilities/list-methods)
+!(import! &self ../../utilities/tree)
 !(import! &self ../cacheSpace)
 !(import! &self ../fitness)
 !(import! &self ../boolean-ops)
