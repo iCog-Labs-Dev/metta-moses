@@ -34,6 +34,13 @@
 !(try-apply-flag --complexityRatio=1.5)
 !(assertEqual (param complexityRatio) 1.5)
 
+;; Check that the classic numeric switch enables boosting and the hyphenated limit reaches the registry.
+!(try-apply-flag --boost=1)
+!(try-apply-flag --boost-promote=2)
+!(assertEqual ((param boost) (param boostPromote)) (True 2))
+!(try-apply-flag --boost=False)
+!(assertEqual (param boost) False)
+
 ;; Every problem family consumes these neutral pipeline settings. Exercise the
 ;; CLI path directly so action runs do not need ant-prefixed compatibility keys.
 !(try-apply-flag --maxEvals=30000)

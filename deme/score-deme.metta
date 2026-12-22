@@ -8,6 +8,7 @@
 ;;   $complexityRatio: The complexity penalty ratio
 ;; Returns:
 ;;   The list of scored instances, in input order
+;; In boosted runs, $itable carries the tagged ensemble scorer through to getCscore.
 ;; (: applyComplexityBasedScore (-> Representation DemeId (List Instance) (ITable $a) Number (List (ScoredInstance Cscore))))
 (= (applyComplexityBasedScore $rep $id $instances $itable $complexityRatio)
     (map-atom $instances $i (mkSInst (mkPair $i (complexityBasedScorer $rep $id $i $itable $complexityRatio)))))
@@ -43,6 +44,7 @@
 ;;   $complexityRatio: The complexity penalty ratio
 ;; Returns:
 ;;   instanceSet: Scored InstanceSet
+;; In boosted runs, $scoringContext holds the complete scorer and its current weights.
 ;; (: transform (-> (InstanceSet $a) Representation DemeId $scoringContext Number (InstanceSet Cscore)))
 (= (transform (mkSInstSet $scoredInstList) $rep $id $scoringContext $complexityRatio)
    (let* (
@@ -57,7 +59,12 @@
                           ;; Uncompressed table (ITable) scoring arm
                           ((mkITable $rows $labels) (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio))
                           ;; Compressed table (CTable) scoring arm with sample weights
-                          ((mkCTable $map $labels $totalWeight) (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio)))))
+                          ((mkCTable $map $labels $totalWeight) (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio))
+                          ;; Both boosting modes use the same instance-to-tree work.
+                          ;; The full context lets getCscore choose Boolean loss or precision.
+                          ((mkAdaBoostScorer $table $ensemble) (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio))
+                          ((mkExactExpertScorer $table $activationParams $ensemble $wnorm)
+                           (applyComplexityBasedScore $rep $id $instList $scoringContext $complexityRatio)))))
           )
   (mkSInstSet $scored)))
 

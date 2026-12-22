@@ -63,3 +63,15 @@
     (andCut (OR (AND (OR (AND B D) A (NOT E)))) (AND (OR (AND B D) A (NOT E))))
     ((OR A (NOT E) (AND B D)) () True)
  )
+
+;; Test 10: Empty (AND) child in parent is dropped without leaking Nothing
+!(assertEqual
+    (andCut (AND X2 (AND)) (AND))
+    ((AND X2) (AND) True)
+)
+
+;; Test 11: Empty (AND) child in both parent and current is dropped without leaking Nothing
+!(assertEqual
+    (andCut (OR A (AND X2 (AND))) (AND X2 (AND)))
+    ((OR A (AND X2)) (AND X2) True)
+)

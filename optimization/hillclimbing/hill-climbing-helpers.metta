@@ -243,27 +243,6 @@
    (case $context
      (($other (getCandidate $rep $id $inst)))))
 
-;; Score a materialized program without reconstructing it through the
-;; representation-specific scorer.
-;; Case 1: Uncompressed table (ITable)
-(= (scoreMaterializedTree $tree
-                          ((mkITable $rows $labels) $complexityRatio))
-   (getCscore (mkITable $rows $labels) $tree
-              $complexityRatio &bscoreCache))
-;; Case 2: Compressed table (CTable) with sample weights
-(= (scoreMaterializedTree $tree
-                          ((mkCTable $map $labels $totalWeight) $complexityRatio))
-   (getCscore (mkCTable $map $labels $totalWeight) $tree
-              $complexityRatio &bscoreCache))
-;; The action arm receives a tagged packed payload from the optimizer. A
-;; numeric-headed tuple is interpreted as a partial application by PeTTa.
-(= (scoreMaterializedTree $tree (mkActionScoreContext $complexityRatio $nTrials))
-   (getActionCscore $tree (mkActionCtx $nTrials)
-                    $complexityRatio &actionScoreCache))
-(= (scoreMaterializedTree $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
-   (getActionCscore $tree (mkActionCtx $nTrials)
-                    $complexityRatio &actionScoreCache))
-
 ;; New rows are marked explicitly with worstCscore. Structural comparison
 ;; states that invariant directly and cannot misclassify a legitimate, very
 ;; poor score through an arbitrary numeric threshold.
@@ -311,7 +290,14 @@
                     $batchScore))
               (($resolvedScore $didEvaluate $updatedCache)
                 (if (== $runScore ())
-                    (let* (($newScore (scoreMaterializedTree $tree $context))
+                    (let* (($newScore
+                             (case $context
+                               (((mkActionScoreContext $complexityRatio $nTrials)
+                                 (getActionCscore $tree (mkActionCtx $nTrials) $complexityRatio &actionScoreCache))
+                                ((mkActionCtx $nTrials $complexityRatio $targetScore)
+                                 (getActionCscore $tree (mkActionCtx $nTrials) $complexityRatio &actionScoreCache))
+                                (($scorer $complexityRatio)
+                                 (getCscore $scorer $tree $complexityRatio &bscoreCache)))))
                            ($_cached
                              (cacheCandidateScore $context $tree $newScore)))
                       ($newScore
@@ -483,6 +469,7 @@
 ;; (: hillClimbing (-> DemeSpace (TruthTableBScore $a) Instance $Scorer (Instance DemeSpace $state)))
 ;; The second slot of `mkParams` carries the arguments the chosen scorer needs:
 ;;   applyComplexityBasedScore        -- ()
+;;                                      or a precision run's raw target
 ;;   applyMutualInformationBasedScore -- ($miConfi $prePenalty $preMinActivation
 ;;                                        $preMaxActivation $prePositive $scorerType),
 ;;                                       or () to fall back to the defaults
@@ -497,10 +484,15 @@
             ($representation (getDemeRep $demeSpace))
             ($disc (getDiscMap $representation))
             (($cpxCoeff $size $iTable) (getTTableParams $tTableBscorer))
+            ;; Exact experts can score above zero. Use the precision target from mkParams.
+            ;; Ordinary Boolean and AdaBoost candidates keep the loss target of zero.
+            ($targetScore (case $iTable
+                            (((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $scorerArgs)
+                             ($other 0))))
             ($_seedAttached
               (seedAttachedCandidateScores $demeSpace ($iTable $cpxCoeff)))
           )
-          (hillClimbing ((min (param maxDist) (List.length (second $centerInst))) (param minXoverNeighbors) 0)
+          (hillClimbing ((min (param maxDist) (List.length (second $centerInst))) (param minXoverNeighbors) $targetScore)
                         (False False False $centerInst 0 0 (worstCscore) (* -1 (pow-math 10 308)) 0 0 1)
                         $demeSpace
                         ($disc $cpxCoeff $size $iTable)
@@ -637,12 +629,15 @@
 
         ;; Keep the action optimizer's internal scorer payload distinct from
         ;; the canonical lifecycle context used by Boolean runs.
+        ;; Boolean boosting uses (scorer complexityRatio), preserving the tagged scorer.
         ($incrementalContext
           (case $iTable
             (;; Uncompressed table (ITable)
              ((mkITable $rows $labels) ($iTable $rowOCoeff))
              ;; Compressed table (CTable) with sample weights
              ((mkCTable $map $labels $totalWeight) ($iTable $rowOCoeff))
+             ((mkAdaBoostScorer $table $ensemble) ($iTable $rowOCoeff))
+             ((mkExactExpertScorer $table $activationParams $ensemble $wnorm) ($iTable $rowOCoeff))
              ($other (mkActionScoreContext $iTable $rowOCoeff)))))
         ($scoreBatch
           (if $isFeatureSelection

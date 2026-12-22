@@ -23,6 +23,8 @@
 !(assertEqual (param hcCrossoverPopSize)    120)
 !(assertEqual (param hcFractionOfNN)        2.0)
 !(assertEqual (param defaultCacheSize)      60)
+;; An ordinary run starts with boosting off. Enabling it allows one promotion per expansion by default.
+!(assertEqual ((param boost) (param boostPromote)) (False 1))
 !(assertEqual (param diversityPressure)     0.0)
 !(assertEqual (param diversityAutoscale)    False)
 !(assertEqual (param diversityDst)          p_norm)
