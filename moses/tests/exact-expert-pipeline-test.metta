@@ -35,7 +35,7 @@
    (let* ((($context $seed $target) (problemContext))
           ($scorer (mergeContextFor $context))
           ($tree (buildTree (quote (AND a (NOT b)))))
-          ($score (scoreMaterializedTree $tree ($scorer 0)))
+          ($score (getCscore $scorer $tree 0 &bscoreCache))
           ($_ (cacheCandidateScore ($scorer 0) $tree $score)))
      ((getScore $score) (cachedCandidateScore ($scorer 0) $tree)))
    (1.0 ()))

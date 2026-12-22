@@ -21,9 +21,6 @@
             ($parent $current False)
             (let*
               (
-                  ;; Drop `Nothing` emitted by `removeEmptyAND` on empty `(AND)` children.
-                  ;; Without filtering, `(AND X2 (AND))` becomes `(AND X2 Nothing)`, which
-                  ;; escapes `cleanTree` and aborts scoring when `varColumn` fails on `Nothing`.
                   ($parentSec (filter-atom (map-atom $parent $p (removeEmptyAND $p)) (!= Nothing)))
                   ($currentSec (if (=== $parent $current)
                                    $parentSec

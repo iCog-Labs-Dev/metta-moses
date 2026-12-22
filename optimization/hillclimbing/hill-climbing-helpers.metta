@@ -243,38 +243,6 @@
    (case $context
      (($other (getCandidate $rep $id $inst)))))
 
-;; Score a materialized program without reconstructing it through the
-;; representation-specific scorer.
-;; Case 1: Uncompressed table (ITable)
-(= (scoreMaterializedTree $tree
-                          ((mkITable $rows $labels) $complexityRatio))
-   (getCscore (mkITable $rows $labels) $tree
-              $complexityRatio &bscoreCache))
-;; Case 2: Compressed table (CTable) with sample weights
-(= (scoreMaterializedTree $tree
-                          ((mkCTable $map $labels $totalWeight) $complexityRatio))
-   (getCscore (mkCTable $map $labels $totalWeight) $tree
-              $complexityRatio &bscoreCache))
-;; The boosted (scorer complexityRatio) context carries the current training weights
-;; to the same getCscore overload used for batch scoring.
-(= (scoreMaterializedTree $tree
-                          ((mkAdaBoostScorer $table $ensemble) $complexityRatio))
-   (getCscore (mkAdaBoostScorer $table $ensemble) $tree
-              $complexityRatio &bscoreCache))
-(= (scoreMaterializedTree $tree
-                          ((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $complexityRatio))
-   (getCscore (mkExactExpertScorer $table $activationParams $ensemble $wnorm) $tree
-              $complexityRatio &bscoreCache))
-
-;; The action arm receives a tagged packed payload from the optimizer. A
-;; numeric-headed tuple is interpreted as a partial application by PeTTa.
-(= (scoreMaterializedTree $tree (mkActionScoreContext $complexityRatio $nTrials))
-   (getActionCscore $tree (mkActionCtx $nTrials)
-                    $complexityRatio &actionScoreCache))
-(= (scoreMaterializedTree $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
-   (getActionCscore $tree (mkActionCtx $nTrials)
-                    $complexityRatio &actionScoreCache))
-
 ;; New rows are marked explicitly with worstCscore. Structural comparison
 ;; states that invariant directly and cannot misclassify a legitimate, very
 ;; poor score through an arbitrary numeric threshold.
@@ -322,7 +290,14 @@
                     $batchScore))
               (($resolvedScore $didEvaluate $updatedCache)
                 (if (== $runScore ())
-                    (let* (($newScore (scoreMaterializedTree $tree $context))
+                    (let* (($newScore
+                             (case $context
+                               (((mkActionScoreContext $complexityRatio $nTrials)
+                                 (getActionCscore $tree (mkActionCtx $nTrials) $complexityRatio &actionScoreCache))
+                                ((mkActionCtx $nTrials $complexityRatio $targetScore)
+                                 (getActionCscore $tree (mkActionCtx $nTrials) $complexityRatio &actionScoreCache))
+                                (($scorer $complexityRatio)
+                                 (getCscore $scorer $tree $complexityRatio &bscoreCache)))))
                            ($_cached
                              (cacheCandidateScore $context $tree $newScore)))
                       ($newScore

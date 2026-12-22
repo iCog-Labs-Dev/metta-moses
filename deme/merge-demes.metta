@@ -152,19 +152,15 @@
               (getCandidateHelper $inst (getRepTree $rep)))
              ($other (getCandidate $rep $demeId $inst)))))
         ($bscore (case $scoringContext
-                    (;; Uncompressed table (ITable) scoring arm
-                     ((mkITable $rows $labels) (scoreTree $scoringContext $tree &bscoreCache))
-                     ;; Compressed table (CTable) scoring arm with sample weights
-                     ((mkCTable $map $labels $totalWeight) (scoreTree $scoringContext $tree &bscoreCache))
-                     ;; Save raw pattern losses so archive scores can be updated after promotion.
-                     ((mkAdaBoostScorer $table $ensemble) (scoreTree $scoringContext $tree &bscoreCache))
+                    (;; Action arm: tagged (mkActionCtx ...) context.
+                     ((mkActionCtx $nTrials $complexityRatio $targetScore)
+                      (scoreActionTree $tree $nTrials &actionScoreCache))
                      ;; Save the precision vector with the same divisor as the candidate's score.
                      ((mkExactExpertScorer $table $activationParams
                         (mkEnsemble $members $weights $tolerance) $wnorm)
                       (scorePrecisionTree $tree $table $activationParams (Weighted $weights)))
-                     ;; Action arm: tagged (mkActionCtx ...) context, disjoint from
-                     ;; the boolean (mkITable ...) arm above.
-                     ((mkActionCtx $nTrials $complexityRatio $targetScore) (scoreActionTree $tree $nTrials &actionScoreCache)))))
+                     ;; Covers mkITable, mkCTable, and mkAdaBoostScorer (raw pattern losses).
+                     ($other (scoreTree $scoringContext $tree &bscoreCache)))))
         ($scoredTree (mkExemplar $tree $demeId $cscore $bscore))
     )
 

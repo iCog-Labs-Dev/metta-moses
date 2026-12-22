@@ -54,17 +54,8 @@
 ;; selects the batch merge and the behavioral score to save for each tree.
 (= (mergeContextFor $context)
    (case $context
-     (((mkActionCtx $nTrials $cpxRatio $targetScore) (mkActionCtx $nTrials $cpxRatio $targetScore))
-      ;; Carry both the compressed table and the current training weights into the merge.
-      (($prune $fsAlgo (mkTruthTableBScore $cpx $sz (mkAdaBoostScorer $table $ensemble)) $itable)
-       (mkAdaBoostScorer $table $ensemble))
-      (($prune $fsAlgo
-        (mkTruthTableBScore $cpx $sz (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
-        $itable)
-       (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
-      ;; Explicitly match when the scoring table is a compressed table (mkCTable)
-      (($prune $fsAlgo (mkTruthTableBScore $cpx $sz (mkCTable $map $labels $totalWeight)) $itable)
-       (mkCTable $map $labels $totalWeight))
+     (((mkActionCtx $nTrials $cpxRatio $targetScore) $context)
+      (($prune $fsAlgo (mkTruthTableBScore $ratio $size $scorer) $itable) $scorer)
       ;; Fallback for uncompressed table problems: return the canonical input table ($itable)
       (($prune $fsAlgo $truthTableBScore $itable) $itable))))
 
@@ -293,15 +284,16 @@
 ;;   $metaPop - Archive used to assemble the ordinary result list.
 ;;   $champion - Combined model in boosted runs, or best raw exemplar in ordinary runs.
 ;; Returns a singleton list for a boosted run or the usual finishMetapop result.
+(= (isBoosted $scorer)
+   (case $scorer
+     (((mkAdaBoostScorer $table $ensemble) True)
+      ((mkExactExpertScorer $table $activationParams $ensemble $wnorm) True)
+      ($other False))))
+
 (= (finishRun $context $metaPop $champion)
-   (case $context
-     ((($prune $fsAlgo (mkTruthTableBScore $ratio $size (mkAdaBoostScorer $table $ensemble)) $itable)
-        ($champion))
-       (($prune $fsAlgo
-         (mkTruthTableBScore $ratio $size (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
-         $itable)
-        ($champion))
-       ($other (finishMetapop $metaPop $champion)))))
+   (if (isBoosted (mergeContextFor $context))
+       ($champion)
+       (finishMetapop $metaPop $champion)))
 
 ;; Merge the optimized demes produced by one expansion.
 ;;
@@ -319,11 +311,7 @@
 ;; Returns (next context, updated archive, champion) or a merge error.
 (= (mergeExpansion $demes $context $metaPop $champion)
    (let* (($scorer (mergeContextFor $context))
-          ($boosted
-           (case $scorer
-             (((mkAdaBoostScorer $table $ensemble) True)
-              ((mkExactExpertScorer $table $activationParams $ensemble $wnorm) True)
-              ($other False)))))
+          ($boosted (isBoosted $scorer)))
      (if $boosted
          (let* ((($prune $fsAlgo (mkTruthTableBScore $ratio $size $oldScorer) $itable) $context)
                 ($merged (mergeBoostedDemes $demes $scorer $metaPop metapopContainsTree)))

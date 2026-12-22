@@ -361,7 +361,7 @@
 ;; exercised above without crossing that cut boundary.
 
 ;; ====================================================================
-;; Compressed Table Tests: scoreMaterializedTree and transformAppendedIncremental with (mkCTable ...)
+;; Compressed Table Tests: getCscore and transformAppendedIncremental with (mkCTable ...)
 ;; ====================================================================
 
 (= (ctableTest)
@@ -370,12 +370,12 @@
             (False False False True))
            (A B O)))
 
-;; Test scoreMaterializedTree directly with ((mkCTable ...) $cpx)
+;; Test getCscore directly with (mkCTable ...)
 !(let* (
         ($_ (resetSubtreeCache))
         ($tree (buildTree (quote (AND A B))))
        )
-   (assertEqual (scoreMaterializedTree $tree ((ctableTest) 2.0))
+   (assertEqual (getCscore (ctableTest) $tree 2.0 &bscoreCache)
                 (mkCscore 0 2 1.0 0.0 -1.0)))
 
 ;; Test transformAppendedIncremental with ((mkCTable ...) $cpx) context

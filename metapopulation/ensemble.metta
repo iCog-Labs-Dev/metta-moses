@@ -1,4 +1,4 @@
-;; Ensemble data used by the optimizer, archive, and final model.
+;; Ensemble implementation used by the optimizer, archive, and final model.
 ;;
 ;; Constructors
 ;;   mkEnsembleMember takes an exemplar and its member weight. AdaBoost uses alpha for voting.
@@ -110,21 +110,22 @@
                           ;; alpha is ln(3)/2 and exp(alpha) is sqrt(3).
                           ($alpha (* 0.5 (log-math 2.718281828459045 (/ (- 1.0 $error) $error))))
                           ($expAlpha (pow-math 2.718281828459045 $alpha))
-                          ($updatedWeights (updateAdaBoostWeights $weights $bscore $expAlpha))
-                          ($tree (getExemplarTree $best))
-                          ($updatedMembers
-                           (if (any (map-atom $members (mkEnsembleMember $member $weight)
-                                      (== (getExemplarTree $member) $tree)))
-                               $members
-                               (cons (mkEnsembleMember $best $alpha) $members)))
-                          ($updatedEnsemble (mkEnsemble $updatedMembers $updatedWeights $tolerance))
-                         )
+                          ($updatedWeights (updateAdaBoostWeights $weights $bscore $expAlpha)))
                      (if-error $updatedWeights $updatedWeights
-                       (if (<= $limit 1)
-                           $updatedEnsemble
-                           (addAdaBoost $updatedEnsemble
-                             (filter-atom (cons $first $rest) $candidate (!= $candidate $best))
-                             (- $limit 1)))))))))))
+                       (let* (
+                              ($tree (getExemplarTree $best))
+                              ($updatedMembers
+                               (if (any (map-atom $members (mkEnsembleMember $member $weight)
+                                          (== (getExemplarTree $member) $tree)))
+                                   $members
+                                   (cons (mkEnsembleMember $best $alpha) $members)))
+                              ($updatedEnsemble (mkEnsemble $updatedMembers $updatedWeights $tolerance))
+                             )
+                         (if (<= $limit 1)
+                             $updatedEnsemble
+                             (addAdaBoost $updatedEnsemble
+                               (filter-atom (cons $first $rest) $candidate (!= $candidate $best))
+                               (- $limit 1))))))))))))
 
 ;; Update the pattern weights after an AdaBoost promotion.
 ;;

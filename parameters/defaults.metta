@@ -204,7 +204,8 @@
 ;; Classic pre problem. These names can be set directly through the CLI.
 ;;
 ;; Exact-expert settings
-;;   boost-expalpha - Factor for reweighting exact-expert training patterns.
+;;   boost-expalpha - Factor for reweighting exact-expert training patterns. The 2 is ad-hoc in classic too:
+;;                    an exact expert has zero error, so AdaBoost's formula gives no finite factor.
 ;;   min-rand-input and max-rand-input - Bounds on the selected fraction of the table.
 ;;   alpha - Activation penalty strength. Use a positive minimum when alpha is positive.
 !(add-atom &params (boost-expalpha 2.0))

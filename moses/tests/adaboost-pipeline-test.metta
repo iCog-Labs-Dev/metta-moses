@@ -62,7 +62,7 @@
           ($scorer (mkAdaBoostScorer $table (mkEnsemble () (1.0 2.0 1.0 1.0) 0.000001)))
           ($context ($scorer 0))
           ($tree (mkTree (mkNode A) ()))
-          ($score (scoreMaterializedTree $tree $context))
+          ($score (getCscore $scorer $tree 0 &bscoreCache))
           ($_ (cacheCandidateScore $context $tree $score)))
      ((getScore $score) (cachedCandidateScore $context $tree)
       (scoreTree $scorer $tree &bscoreCache)))
