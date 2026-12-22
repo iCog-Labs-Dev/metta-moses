@@ -42,6 +42,11 @@
        (continCheckedNumber (catch (py-call (builtins.float $value))))
        (mkCEvalError "NonNumeric")))
 
+;; An operator accepts a fixed number of children or a nonempty list.
+;; The evaluation policy determines when to read those children.
+(: ContinOperator Type)
+(: mkContinOperator (-> Atom EvalPolicy ContinOperator))
+
 ;; Check the operator before passing its head to reduce.
 ;; $op -- Operator at the current node.
 ;; Returns: True if the operator has an evaluation rule.
@@ -66,12 +71,11 @@
        (mkConstant (mkCEvalError $children))
        (case (collapse (continOperator $op))
          ((() (mkConstant (mkCEvalError "UnknownOperator")))
-          (($rule)
-           (if (case $rule
-                 ((mkEager (== (List.length $children) 1))
-                  ((mkBinary $continue) (== (List.length $children) 2))
-                  ((mkFold $initial $continue) (!= $children ()))))
-               $rule (mkConstant (mkCEvalError "ArityMismatch"))))))))
+          (((mkContinOperator $arity $policy))
+           (let $valid (if (== $arity oneOrMore)
+                           (!= $children ())
+                           (== (List.length $children) $arity))
+             (if $valid $policy (mkConstant (mkCEvalError "ArityMismatch")))))))))
 
 ;; Keep errors as data during conversion. A skipped child must never raise its error.
 ;; An empty label must survive the shared filter for absent Boolean knobs.
@@ -86,13 +90,13 @@
       ((mkTree (mkNode $op) $badChildren)
        (case (collapse (continOperator $op))
          ((() (mkCEvalError "UnknownOperator"))
-          (((mkFold $initial $continue)) (mkCEvalError "InvalidTree"))
+          (((mkContinOperator oneOrMore $policy)) (mkCEvalError "InvalidTree"))
           ($fixed (mkCEvalError "ArityMismatch")))))
       ($bad (mkCEvalError "InvalidTree")))))
 
 ;; Add operands from left to right. Quote live operator heads until combineNode dispatches them.
 ;; Returns: A fold from zero that stops on error.
-(= (continOperator c_add) (mkFold (mkCEvalOk 0.0) isCEvalOk))
+(= (continOperator c_add) (mkContinOperator oneOrMore (mkFold (mkCEvalOk 0.0) isCEvalOk)))
 
 ;; Add the next summand and check for overflow.
 ;; $acc -- Running sum.
@@ -108,7 +112,7 @@
 
 ;; Multiply operands from left to right.
 ;; Returns: A fold from one that stops on zero or error.
-(= (continOperator c_mul) (mkFold (mkCEvalOk 1.0) isNonZeroResult))
+(= (continOperator c_mul) (mkContinOperator oneOrMore (mkFold (mkCEvalOk 1.0) isNonZeroResult)))
 
 ;; Check the product before reading another factor.
 ;; $acc -- Running product.
@@ -123,8 +127,8 @@
 (= (c_mul ((mkCEvalOk $acc) (mkCEvalError $reason))) (mkCEvalError $reason))
 
 ;; Evaluate the numerator first.
-;; Returns: A binary rule that skips the denominator on zero or error.
-(= (continOperator c_div) (mkBinary isNonZeroResult))
+;; Returns: A two-operand fold that skips the denominator on zero or error.
+(= (continOperator c_div) (mkContinOperator 2 (mkFoldFirst isNonZeroResult)))
 
 ;; Report division by zero for a nonzero numerator.
 ;; $num -- Nonzero numerator.
@@ -142,7 +146,7 @@
 
 ;; Evaluate the argument before taking its logarithm.
 ;; Returns: An eager unary rule.
-(= (continOperator c_log) mkEager)
+(= (continOperator c_log) (mkContinOperator 1 mkEager))
 
 ;; Compute the natural logarithm for positive values.
 ;; $value -- Logarithm argument.
@@ -158,7 +162,7 @@
 
 ;; Evaluate the exponent before computing the exponential.
 ;; Returns: An eager unary rule.
-(= (continOperator c_exp) mkEager)
+(= (continOperator c_exp) (mkContinOperator 1 mkEager))
 
 ;; Check that the exponential is finite.
 ;; $value -- Exponent.
@@ -172,7 +176,7 @@
 
 ;; Evaluate the angle before computing its sine.
 ;; Returns: An eager unary rule.
-(= (continOperator c_sin) mkEager)
+(= (continOperator c_sin) (mkContinOperator 1 mkEager))
 
 ;; Check the sine result before returning it.
 ;; $value -- Angle in radians.

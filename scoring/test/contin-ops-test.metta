@@ -54,3 +54,23 @@
               ((mkCEvalOk 0.0) (mkCEvalError "UnknownLabel")))
 !(assertEqual (evalContinTable (opTree c_div ((valueTree x) (valueTree ()))) (mkITable ((0 1)) (x)))
               ((mkCEvalOk 0.0) (mkCEvalError "UnknownLabel")))
+
+;; A test operator with two eager operands distinguishes arity from evaluation order.
+;; Returns: The rule for two inputs with no short-circuit condition.
+(= (continOperator eagerDifference) (mkContinOperator 2 mkEager))
+
+;; Subtract the right operand from the left to expose any reversal of the children.
+;; $left -- First numeric input.
+;; $right -- Second numeric input.
+;; Returns: The signed difference for one row.
+(= (eagerDifference ((mkCEvalOk $left) (mkCEvalOk $right)))
+   (mkCEvalOk (- $left $right)))
+
+!(assertEqual (evalContinTable (opTree eagerDifference ((valueTree x) (valueTree 3)))
+                               (mkITable ((5 1)) (x)))
+              ((mkCEvalOk 2.0) (mkCEvalOk -2.0)))
+;; Check arity before looking up the missing label.
+!(assertEqual (continEval (opTree eagerDifference ((valueTree missing))) ())
+              (mkCEvalError "ArityMismatch"))
+!(assertEqual (continEval (opTree eagerDifference ()) ())
+              (mkCEvalError "ArityMismatch"))

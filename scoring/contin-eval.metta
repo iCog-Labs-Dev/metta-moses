@@ -49,19 +49,22 @@
 ;; Keep row indices stable across all subtrees of this table.
 ;; $table -- Input table or single row of bindings.
 ;; $rows -- Original row indices to evaluate.
-;; Returns: An evaluation context with continuous leaf and operator rules.
+;; Returns: The context for evaluating selected numeric rows.
 (= (continContext $table $rows)
-   (mkEvalContext $table $rows &continSubtreeCache continValue continPolicy))
+   (mkEvalContext $table $rows &continSubtreeCache continColumn))
 
-;; Convert only selected values so inactive rows cannot trigger numeric errors.
-;; $table -- Input table or single row of bindings.
-;; $exp -- Numeric literal or input label.
-;; $rows -- Original row indices to evaluate.
-;; Returns: A tagged number or error for each selected row.
-(= (continValue $table $exp $rows)
-   (if (== (get-type $exp) Number)
-       (List.repeat (List.length $rows) (continLiteral $exp))
-       (case (varColumn $table $exp)
-         (((Error $label $message) (List.repeat (List.length $rows) (mkCEvalError "UnknownLabel")))
-          ((mkCEvalError $reason) (List.repeat (List.length $rows) (mkCEvalError $reason)))
-          ($column (map-atom $rows $i (continLiteral (index-atom $column $i))))))))
+;; Evaluate a numeric expression only for active rows. Skipped cells cannot raise errors.
+;; $exp -- Wrapped operator, deferred error, numeric literal or label.
+;; $context -- Input table, selected row indices, cache and column evaluator.
+;; Returns: A checked number or error for each active row.
+(= (continColumn $exp $context)
+   (case $exp
+     ((($op $children) (evalNode $op $children $context (continPolicy $op $children)))
+      ($value
+       (let (mkEvalContext $table $rows $cache $columnEval) $context
+         (if (== (get-type $value) Number)
+             (List.repeat (List.length $rows) (continLiteral $value))
+             (case (varColumn $table $value)
+               (((Error $label $message) (List.repeat (List.length $rows) (mkCEvalError "UnknownLabel")))
+                ((mkCEvalError $reason) (List.repeat (List.length $rows) (mkCEvalError $reason)))
+                ($column (map-atom $rows $i (continLiteral (index-atom $column $i))))))))))))
