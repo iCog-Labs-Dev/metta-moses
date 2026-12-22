@@ -183,36 +183,3 @@
 ;; $reason -- Error from the operand.
 ;; Returns: The original mkCEvalError.
 (= (c_sin ((mkCEvalError $reason))) (mkCEvalError $reason))
-
-;; Check tree structure without evaluating inactive subtrees.
-;; $tree -- Continuous candidate tree.
-;; Returns: True if every node has a valid child list.
-(= (isContinTreeWellFormed $tree)
-   (case $tree
-     (((mkTree (mkNode $op) $children)
-       (areContinChildrenWellFormed $children))
-      ($badTree False))))
-
-;; Reject non-lists and skip subtree checks after the first invalid child.
-;; $children -- Child trees to check.
-;; Returns: True for an empty list or a list of well-formed trees.
-(= (areContinChildrenWellFormed $children)
-   (if (== (get-metatype $children) Expression)
-       (foldl-atom $children True $valid $child
-         (if $valid (isContinTreeWellFormed $child) False))
-       False))
-
-;; Accept unique symbol and string labels outside the operator vocabulary.
-;; $labels -- Remaining input labels.
-;; $seen -- Labels already accepted.
-;; Returns: True if every label is valid and unique.
-(= (areContinLabelsValid $labels $seen)
-   (case $labels
-     (
-      (() True)
-      ((cons $label $rest)
-       (if (and (or (== (get-metatype $label) Symbol) (== (get-type $label) String))
-                (and (not (isContinOperator $label))
-                     (not (List.contains $label $seen))))
-           (areContinLabelsValid $rest (cons $label $seen)) False))
-      ($badLabels False))))

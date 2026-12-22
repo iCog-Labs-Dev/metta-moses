@@ -14,13 +14,6 @@
 (= (linearTree)
    (opTree c_add ((opTree c_mul ((valueTree 2) (valueTree x))) (valueTree 1))))
 
-;; Leaves have empty child lists. Reject malformed lists and invalid children at any depth.
-!(assertEqual (isContinTreeWellFormed (valueTree x)) True)
-!(assertEqual (isContinTreeWellFormed (linearTree)) True)
-!(assertEqual (isContinTreeWellFormed (opTree c_add bad)) False)
-!(assertEqual (isContinTreeWellFormed (opTree c_add (bad (valueTree 1)))) False)
-!(assertEqual (isContinTreeWellFormed (opTree c_mul ((valueTree 0) (opTree c_add (bad))))) False)
-
 ;; Classic contin_eval skips later factors and denominators after a zero.
 !(assertEqual (continEval (linearTree) ((x 3))) (mkCEvalOk 7.0))
 !(assertEqual (continEval (valueTree "x") (("x" 4))) (mkCEvalOk 4.0))
