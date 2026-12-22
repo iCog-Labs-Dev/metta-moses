@@ -242,7 +242,8 @@
        (case $table
          (((mkITable $columns $labels)
            (if (and (isExpression $labels) (!= $labels ()))
-               (finalizeContinCandidate $rep $inst (List.takeN (- (size-atom $labels) 1) $labels))
+               ;; The builder established the knob layout before the optimizer received this deme.
+               (finalizeContinCandidate (getRepTree $rep) $inst (List.takeN (- (size-atom $labels) 1) $labels))
                (mkCEvalError "InvalidTable")))
           ((mkCEvalError $reason) (mkCEvalError $reason))
           ($bad (mkCEvalError "InvalidTable")))))
