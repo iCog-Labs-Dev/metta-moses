@@ -55,16 +55,9 @@
 (= (getCandidate (mkRep $map $tree) $inst)
    (case $map
      (((mkKbMap (mkContinMp $entries))
-       (case $inst
-         (((mkInst $values)
-           (if (== (get-metatype $values) Expression)
-               (case (getCandidateHelper $tree () (mkCandidateCursor 0 $values $entries))
-                 (((mkCEvalError $reason) (mkCEvalError $reason))
-                  ((mkCandidateResult $candidate (mkCandidateCursor $end () ())) $candidate)
-                  ((mkCandidateResult $candidate (mkCandidateCursor $end $more ())) (mkCEvalError "InvalidInstance"))
-                  ($extra (mkCEvalError "InvalidRawFieldMap"))))
-               (mkCEvalError "InvalidInstance")))
-          ($bad (mkCEvalError "InvalidInstance")))))
+       (case (validatedContinTree (mkRep $map $tree))
+         (((mkCEvalError $reason) (mkCEvalError $reason))
+          ($checked (getContinCandidate $checked $inst)))))
       ($other
        (let $candidate (getCandidateHelper $inst $tree)
          (finalizeCandidateTree (candidateRootSymbol $tree) $candidate))))))
@@ -115,67 +108,51 @@
    (let $newChildren (map-atom $children $ch (getCandidateHelper $inst $ch))
         (mkTree $node (filter-atom $newChildren (!= ())))))
 
-;; Consume the compact map and instance together. Candidate construction needs no field schema.
-(: CandidateCursor Type)
-(: mkCandidateCursor (-> Number (List Number) (List Atom) CandidateCursor))
+;; Decode one instance of a tree from the builder or validatedContinTree.
+;; $tree -- Annotated tree with contiguous knob slices in traversal order.
+;; $instance -- Complete set of raw trits for this candidate.
+;; Returns: The candidate or a decoding error. Extra trits invalidate the instance.
+(= (getContinCandidate $tree $instance)
+   (case $instance
+     (((mkInst $values)
+       (if (isExpression $values)
+           (case (getCandidateHelper $tree $instance)
+             (((mkCandidateResult $candidate ()) $candidate)
+              ((mkCEvalError $reason) (mkCEvalError $reason))
+              ($extra (mkCEvalError "InvalidInstance"))))
+           (mkCEvalError "InvalidInstance")))
+      ($bad (mkCEvalError "InvalidInstance")))))
+
 (: CandidateResult Type)
-(: mkCandidateResult (-> Atom CandidateCursor CandidateResult))
+(: mkCandidateResult (-> Atom (List Number) CandidateResult))
 
-;; The path identifies each knob even when several constants have the same specification.
-;; $tree -- Annotated tree to rebuild.
-;; $path -- Path of the current node.
-;; $cursor -- Next raw index, remaining settings and map entries.
-;; Returns: The rebuilt subtree and updated cursor, or mkCEvalError.
-(= (getCandidateHelper $tree $path $cursor)
-   (case $tree
-     (((mkTree (mkCTK $spec $start) ())
-       (getCandidateKnob (mkCTK $spec $start) (mkNodeId $path) $cursor))
-      ((mkTree (mkNode $op) $children)
-       (case (getCandidateChildren $children $path 1 $cursor ())
-         (((mkCEvalError $failure) (mkCEvalError $failure))
-          ((mkCandidateResult $built $next)
-           (mkCandidateResult (mkTree (mkNode $op) $built) $next)))))
-      ($bad (mkCEvalError "InvalidTree")))))
+;; Consume a complete slice even when Stop ends the numeric calculation early.
+;; $spec -- Validated search parameters for this knob.
+;; $start -- Slice index already established by the tree layout.
+;; $values -- Trit suffix that starts at this knob.
+;; Returns: The decoded leaf and unused trits, or the first decoding error.
+(= (getCandidateHelper (mkTree (mkCTK $spec $start) ()) (mkInst $values))
+   (let ($slice $rest) (List.splitAt (getContinDepth $spec) $values)
+     (case (continStepper $spec $slice)
+       (((mkCEvalOk $value) (mkCandidateResult (mkTree (mkNode $value) ()) $rest))
+        ((mkCEvalError "NonFinite") (mkCEvalError "NonFinite"))
+        ($bad (mkCEvalError "InvalidInstance"))))))
 
-;; Consume the full slice even when a Stop terminates decoding early.
-;; $knob -- Continuous tree knob.
-;; $owner -- Identifier of the owning node.
-;; $index -- Next raw index to read.
-;; $values -- Remaining instance settings.
-;; $entries -- Remaining knob map entries.
-;; Returns: The decoded leaf and updated cursor, or mkCEvalError.
-(= (getCandidateKnob $knob $owner (mkCandidateCursor $index $values $entries))
-   (let* (($spec (getKnobSpec $knob))
-          ($start (getKnobIndex $knob)))
-     (if (and (isContinSpecValid $spec) (isFiniteNatural $start))
-         (if (== $index $start)
-             (case $entries
-               (((cons ($spec (mkContinOwner $owner $knob)) $rest)
-                 (let* (($depth (getContinDepth $spec))
-                        (($slice $remaining) (List.splitAt $depth $values)))
-                   (case (continStepper $spec $slice)
-                     (((mkCEvalOk $value)
-                       (mkCandidateResult (mkTree (mkNode $value) ())
-                         (mkCandidateCursor (+ $index $depth) $remaining $rest)))
-                      ((mkCEvalError "NonFinite") (mkCEvalError "NonFinite"))
-                      ($badValue (mkCEvalError "InvalidInstance"))))))
-                ($badMap (mkCEvalError "InvalidRawFieldMap"))))
-             (mkCEvalError "InvalidFieldSlices"))
-         (mkCEvalError "InvalidContinSpec"))))
-
-;; Siblings consume the remaining settings in order. Stop at the first error.
-;; $children -- Unprocessed child trees.
-;; $path -- Path of the parent node.
-;; $childIndex -- One-based position of the next child.
-;; $cursor -- Next raw index, remaining settings and map entries.
-;; $built -- Completed children in reverse order.
-;; Returns: The rebuilt children and updated cursor, or mkCEvalError.
-(= (getCandidateChildren $children $path $childIndex $cursor $built)
-   (case $children
-     ((() (mkCandidateResult (reverse $built) $cursor))
-      ((cons $child $rest)
-       (case (getCandidateHelper $child (List.concat $path ($childIndex)) $cursor)
-         (((mkCEvalError $reason) (mkCEvalError $reason))
-          ((mkCandidateResult $tree $next)
-           (getCandidateChildren $rest $path (+ $childIndex 1) $next (cons $tree $built))))))
-      ($bad (mkCEvalError "InvalidTree")))))
+;; Pass the unused suffix from each child to its next sibling.
+;; $op -- Operator or feature to preserve.
+;; $children -- Annotated subtrees in evaluation order.
+;; $values -- Remaining trits at the start of this subtree.
+;; Returns: The rebuilt subtree and unused trits, or the first decoding error.
+(= (getCandidateHelper (mkTree (mkNode $op) $children) (mkInst $values))
+   (let $result
+     (foldl-atom $children (mkCandidateResult () $values) $state $child
+       (case $state
+         (((mkCEvalError $reason) $state)
+          ((mkCandidateResult $built $remaining)
+           (case (getCandidateHelper $child (mkInst $remaining))
+             (((mkCEvalError $failure) (mkCEvalError $failure))
+              ((mkCandidateResult $tree $next) (mkCandidateResult (cons $tree $built) $next))))))))
+     (case $result
+       (((mkCEvalError $reason) $result)
+        ((mkCandidateResult $reversed $rest)
+         (mkCandidateResult (mkTree (mkNode $op) (reverse $reversed)) $rest))))))
