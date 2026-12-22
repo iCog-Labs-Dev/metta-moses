@@ -61,7 +61,17 @@
        ((($prune $fsAlgo $truthTableBScore (mkITable $rows $labels)) (resetSubtreeCache))
         ($other True)))))
 
-(= (createInitialInstance $dscMp)
+;; Reserve one Stop trit per coordinate of a continuous knob.
+;; $entries -- Knob map in instance order, with one specification per knob.
+;; Returns: The all-Stop settings for the original numeric constants.
+(= (createInitialInstance (mkContinMp $entries))
+   (let $width (foldl-atom $entries 0 $total ($spec $owner) (+ $total (getContinDepth $spec)))
+     (List.generate $width 0)))
+
+;; Read the default setting of each discrete knob.
+;; $dscMp -- Discrete knob entries in instance order.
+;; Returns: One setting per discrete knob.
+(= (createInitialInstance (mkDscMp $dscMp))
    (let $knobs (MultiMap.values $dscMp) (map-atom $knobs $knob (second (getKnobDefault $knob)))))
 
 ;; The ninth hill-climbing state field is the number of actual scorer calls.
@@ -74,11 +84,7 @@
 (= (optimizeDemeCounted $demeSpace $optimizerContext $optimize $localLimit)
    (let* (
           ((mkRep (mkKbMap $map) $tree) (getDemeRep $demeSpace))
-          ;; Continuous knobs reserve a whole slice. Discrete knobs use one setting.
-          ((mkInst $generatedList)
-            (case $map
-              (((mkContinMp $entries) (schemaDefaultInstance (continFieldSchema $map)))
-               ((mkDscMp $dscKbMp) (mkInst (createInitialInstance $dscKbMp))))))
+          ($generatedList (createInitialInstance $map))
           ($_generated
             (if (param diagnostics)
                 (println! (GeneratedList: $generatedList))

@@ -137,6 +137,15 @@
     ($raw $cost (isnan-math $penalty) (isnan-math $net)))
   (-9.0 0 True True))
 
+;; The initial instance reserves complete slices, including knobs with different depths.
+!(assertEqual
+  (let* (($a (mkContinSpec 10.0 2.0 1.0 1))
+         ($b (mkContinSpec -2.0 1.0 2.0 3)))
+    (createInitialInstance
+      (mkContinMp (($a (mkContinOwner (mkNodeId (1)) (mkCTK $a 0)))
+                   ($b (mkContinOwner (mkNodeId (2)) (mkCTK $b 1)))))))
+  (0 0 0 0))
+
 ;; The optimizer keeps infinite scores. Evaluation errors still receive the worst score.
 !(assertEqual
   (scoreMaterializedTree (regressionFeatureTree)
