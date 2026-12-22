@@ -15,8 +15,6 @@
 (: FieldObservation Type)
 (: mkActiveField (-> Number Number FieldObservation))
 (: mkInactiveField (-> Number FieldObservation))
-(: ContinOwners Type)
-(: mkContinOwners (-> (List ContinOwner) ContinOwners))
 
 ;; Locate this coordinate in the full instance.
 ;; $i -- Zero-based instance index.
@@ -154,20 +152,16 @@
    (case $source
      (((mkContinMp $entries) (continMapSchema $entries 0 () False))
       ((mkRep (mkKbMap (mkContinMp $entries)) $tree)
-       (case (treeKnobs $tree ())
+       (case (validatedContinTree $source)
          (((mkCEvalError $reason) (mkCEvalError $reason))
-          ((mkContinOwners $owners)
-           (let $expected (pairKnobWithSpec $owners)
-             (case (continMapSchema $expected 0 () True)
-               (((mkCEvalError $failure) (mkCEvalError $failure))
-                ($schema (if (== $entries $expected) $schema (mkCEvalError "InvalidRawFieldMap"))))))))))
+          ($checked (continMapSchema $entries 0 () True)))))
       ($bad (mkCEvalError "InvalidContinuousRepresentation")))))
 
 ;; Expand contiguous knob slices in map order. Reject repeated owners even when their indices are consecutive.
 ;; $entries -- Remaining specification and owner pairs.
 ;; $next -- Expected start of the next slice.
 ;; $seen -- Owners already visited.
-;; $fromTree -- True when treeKnobs already checked every specification and start index.
+;; $fromTree -- True when validatedContinTree already checked the layout.
 ;; Returns: The ordered field schema or mkCEvalError.
 (= (continMapSchema $entries $next $seen $fromTree)
    (case $entries
@@ -184,40 +178,6 @@
                (mkCEvalError "InvalidFieldSlices"))
            (mkCEvalError "InvalidContinSpec")))
       ($bad (mkCEvalError "InvalidRawFieldMap")))))
-
-;; Use the actual child positions to reject forged owner paths.
-;; $children -- Remaining child trees.
-;; $path -- Path of the parent node.
-;; $index -- One-based position of the next child.
-;; Returns: Child knob owners in tree order or mkCEvalError.
-(= (childKnobs $children $path $index)
-   (case $children
-     (
-      (() (mkContinOwners ()))
-      ((cons $child $rest)
-       (case (treeKnobs $child (List.concat $path ($index)))
-         (
-          ((mkCEvalError $reason) (mkCEvalError $reason))
-          ((mkContinOwners $owners)
-           (case (childKnobs $rest $path (+ $index 1))
-             (
-              ((mkCEvalError $failure) (mkCEvalError $failure))
-              ((mkContinOwners $more) (mkContinOwners (List.concat $owners $more)))))))))
-      ($bad (mkCEvalError "InvalidTree")))))
-
-;; Read owners from an external tree to check the map against actual paths.
-;; $tree -- Annotated subtree to inspect.
-;; $path -- Path of the current node.
-;; Returns: The owners found in the subtree or mkCEvalError.
-(= (treeKnobs $tree $path)
-   (case $tree
-     (
-      ((mkTree (mkCTK $spec $start) ())
-        (if (and (isContinSpecValid $spec) (isFiniteNatural $start))
-            (mkContinOwners ((mkContinOwner (mkNodeId $path) (mkCTK $spec $start))))
-            (mkCEvalError "InvalidContinSpec")))
-      ((mkTree (mkNode $value) $children) (childKnobs $children $path 1))
-      ($bad (mkCEvalError "InvalidTree")))))
 
 ;; A discrete default must lie within its cardinality.
 ;; $card -- Number of legal settings.

@@ -266,3 +266,22 @@
                   ($spec (mkContinOwner $secondOwner (mkCTK $spec 1)))))))
 !(assertEqual (isFieldSchemaValid (continFieldSchema (twoKnobMap (mkNodeId (2))))) True)
 !(assertEqual (continFieldSchema (twoKnobMap (mkNodeId (1)))) (mkCEvalError "InvalidRawFieldMap"))
+
+;; Reject malformed representations before reading any instance trits.
+!(assertEqual (getCandidate (replaceKnobs (rep2) ((index-atom (repKnobs (rep2)) 0)))
+                            (mkInst (9 0 0 0)))
+              (mkCEvalError "InvalidRawFieldMap"))
+!(assertEqual (getCandidate (replaceKnobs (rep2) ((bogusEntry) (index-atom (repKnobs (rep2)) 1)))
+                            (mkInst (0 0 0 0)))
+              (mkCEvalError "InvalidRawFieldMap"))
+!(assertEqual (getCandidate (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) 1) ()))
+                            (mkInst (0)))
+              (mkCEvalError "InvalidFieldSlices"))
+
+;; Reuse one checked tree. Stop skips the rest of a slice but still reserves its full depth.
+!(assertEqual
+  (let $tree (validatedContinTree (rep2))
+    (map-atom ((0 2 2 0) (0 0 0 0) (0 9 0 0) (0 0 0) (0 0 0 0 0)) $values
+      (getContinCandidate $tree (mkInst $values))))
+  ((node c_add ((node c_mul ((leaf 2.0) (leaf x))) (leaf 2.0)))
+   (affine) (mkCEvalError "InvalidInstance") (mkCEvalError "InvalidInstance") (mkCEvalError "InvalidInstance")))
