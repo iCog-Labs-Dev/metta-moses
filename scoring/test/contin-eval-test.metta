@@ -95,3 +95,37 @@
    (evalContinTable (opTree c_log ((opTree c_exp ((valueTree x)))))
                     (mkITable ((0 1000 0)) (x)))
    ((mkCEvalOk 0.0) (mkCEvalError "NonFinite") (mkCEvalOk 0.0)))
+
+;; Remove x and 2*x so recomputing 2*x+1 would read x again.
+!(assertEqual
+   (let* (($table (mkITable ((3)) (x)))
+          ($_first (evalContinTable (linearTree) $table 1))
+          ($firstRead (collapse (match &continSubtreeCache (subtree (mkRowSelection x (0)) $xs) $xs)))
+          ((mkTree $root ($product $one)) (linearTree))
+          ($productKey (mkRowSelection (preOrderExp $product continLeaf) (0)))
+          ($_removeX (remove-atom &continSubtreeCache (subtree (mkRowSelection x (0)) $column)))
+          ($_removeProduct (remove-atom &continSubtreeCache (subtree $productKey $productColumn)))
+          ($tree (opTree c_add ((linearTree) (valueTree 1))))
+          ($second (evalContinTable $tree $table 1))
+          ($reads (collapse (match &continSubtreeCache (subtree (mkRowSelection x (0)) $values) $values))))
+     ($firstRead $second $reads))
+   ((((mkCEvalOk 3.0))) ((mkCEvalOk 8.0)) ()))
+
+;; Standalone bindings and tables can use the same label and row index as the fixed table.
+!(assertEqual (continEval (linearTree) ((x 5))) (mkCEvalOk 11.0))
+!(assertEqual (continEval (linearTree) ()) (mkCEvalError "UnknownLabel"))
+!(assertEqual (evalContinTable (linearTree) (mkITable ((4)) (x))) ((mkCEvalOk 9.0)))
+!(assertEqual (collapse (match &continEvalCache (subtree $key $values) $values)) ())
+!(assertEqual
+   (let $exp (preOrderExp (linearTree) continLeaf)
+     (collapse (match &continSubtreeCache (subtree (mkRowSelection $exp (0)) $values) $values)))
+   (((mkCEvalOk 7.0))))
+
+;; A different feature table with the same dimensions must never reuse the old column.
+!(assertEqual (evalContinTable (linearTree) (mkITable ((6)) (x)) 1) ((mkCEvalOk 13.0)))
+
+;; The next optimization run starts without numeric subtree entries.
+!(assertEqual
+   (let $_ (resetDomainRunCaches (mkContinCtx (mkITable ((6) (13)) (x target)) squared_error 0))
+     (collapse (match &continSubtreeCache (subtree $key $values) $values)))
+   ())
