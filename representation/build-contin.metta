@@ -2,8 +2,8 @@
 (: ContinBuild Type)
 (: mkContinBuild (-> Atom (List Atom) Number ContinBuild))
 
-;; Replace each numeric leaf with one knob in classic build_contin order.
-;; Record its tree path and reserve its full depth in the instance.
+;; Keep each numeric leaf in traversal order and reserve its full depth in the instance.
+;; Classic sorts the collected knobs by specification. See continuous-knobs.md for the offset mapping.
 ;; $tree -- Continuous exemplar tree.
 ;; $path -- Path of the current subtree.
 ;; $start -- Next free raw index.
