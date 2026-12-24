@@ -94,51 +94,54 @@
           ($fixed (mkCEvalError "ArityMismatch")))))
       ($bad (mkCEvalError "InvalidTree")))))
 
-;; Add the next summand.
+;; Classic keeps IEEE overflow in sums and products (interpreter.cc:131–154).
+;; Python arithmetic preserves infinity where PeTTa's native arithmetic throws.
 ;; $sum -- Running sum.
 ;; $value -- Next summand.
-;; Returns: The new sum.
-(= (continArithmetic c_add ($sum $value)) (+ $sum $value))
+;; Returns: The tagged sum, including infinity or NaN.
+(= (continArithmetic c_add ($sum $value)) (mkCEvalOk (py-call (operator.add $sum $value))))
 
 ;; Multiply by the next factor.
 ;; $product -- Running product.
 ;; $value -- Next factor.
-;; Returns: The new product.
-(= (continArithmetic c_mul ($product $value)) (* $product $value))
+;; Returns: The tagged product, including infinity or NaN.
+(= (continArithmetic c_mul ($product $value)) (mkCEvalOk (py-call (operator.mul $product $value))))
 
 ;; Divide after evalFold has excluded rows with zero numerators.
 ;; $num -- Nonzero numerator.
 ;; $den -- Denominator.
-;; Returns: The quotient or a DivisionByZero error.
+;; Returns: A finite quotient or a DivisionByZero or NonFinite error.
 (= (continArithmetic c_div ($num $den))
-   (if (isNumericZero $den) (mkCEvalError "DivisionByZero") (/ $num $den)))
+   (if (isNumericZero $den) (mkCEvalError "DivisionByZero") (continCheckedNumber (/ $num $den))))
 
 ;; Compute the natural logarithm.
 ;; $value -- Logarithm argument.
-;; Returns: The logarithm or a LogNonPositive error.
+;; Returns: A finite logarithm or a LogNonPositive or NonFinite error.
 (= (continArithmetic c_log ($value))
-   (if (<= $value 0) (mkCEvalError "LogNonPositive") (py-call (math.log $value))))
+   (if (<= $value 0) (mkCEvalError "LogNonPositive") (continCheckedNumber (py-call (math.log $value)))))
 
-;; Compute the natural exponential.
+;; Classic rejects an infinite exponential and propagates NaN (interpreter.cc:179–186).
 ;; $value -- Exponent.
-;; Returns: The exponential of the input.
-(= (continArithmetic c_exp ($value)) (py-call (math.exp $value)))
+;; Returns: The tagged exponential or a NonFinite error on overflow.
+(= (continArithmetic c_exp ($value))
+   (if (isnan-math $value) (mkCEvalOk $value) (continCheckedNumber (py-call (math.exp $value)))))
 
-;; Compute the sine of an angle.
+;; Return NaN for an infinite angle as in classic. Python's math.sin raises an exception there.
 ;; $value -- Angle in radians.
-;; Returns: The sine of the input.
-(= (continArithmetic c_sin ($value)) (py-call (math.sin $value)))
+;; Returns: The tagged sine, including NaN for a nonfinite angle.
+(= (continArithmetic c_sin ($value))
+   (mkCEvalOk (if (isFiniteNumber $value) (py-call (math.sin $value)) (py-call (builtins.float "nan")))))
 
-;; Preserve the first operand error. Catch arithmetic exceptions before PeTTa's reduce can discard the row.
+;; Preserve the first operand error. Each operator decides which nonfinite results it accepts.
 ;; $op -- Arithmetic operator for this row.
 ;; $args -- Tagged operands in evaluation order.
-;; Returns: A checked number or the first error for the row.
+;; Returns: The operator's tagged result or a NonFinite error for an arithmetic exception.
 (= (applyContin $op $args)
    (if (once (is-member (mkCEvalError $reason) $args))
        (mkCEvalError $reason)
        (let* (($values (map-atom $args $arg (getCEvalValue $arg)))
               ($result (catch (continArithmetic $op $values))))
-         (if (== (get-type $result) CEvalResult) $result (continCheckedNumber $result)))))
+         (if (== (get-type $result) CEvalResult) $result (mkCEvalError "NonFinite")))))
 
 ;; Add operands from left to right.
 ;; Returns: A fold from zero that stops on error.
@@ -146,7 +149,7 @@
 
 ;; Add one summand to the row's total.
 ;; $args -- Running sum and next summand as tagged results.
-;; Returns: The checked sum or a row error.
+;; Returns: The tagged sum or a row error.
 (= (c_add $args) (applyContin c_add $args))
 
 ;; Multiply operands from left to right.
@@ -155,7 +158,7 @@
 
 ;; Apply one factor to the row's product.
 ;; $args -- Running product and next factor as tagged results.
-;; Returns: The checked product or a row error.
+;; Returns: The tagged product or a row error.
 (= (c_mul $args) (applyContin c_mul $args))
 
 ;; Evaluate the numerator first.
@@ -191,7 +194,7 @@
 
 ;; Evaluate the sine for one row.
 ;; $args -- A single tagged angle in radians.
-;; Returns: The checked sine or a row error.
+;; Returns: The tagged sine or a row error.
 (= (c_sin $args) (applyContin c_sin $args))
 
 ;; Check tree structure without evaluating inactive subtrees.

@@ -37,7 +37,11 @@
 !(assertEqual (continEval (opTree c_sin ((valueTree 0))) ()) (mkCEvalOk 0.0))
 !(assertEqual (continEval (opTree c_exp ((valueTree 0))) ()) (mkCEvalOk 1.0))
 !(assertEqual (continEval (opTree c_add ((valueTree 1) (valueTree 2) (valueTree 3))) ()) (mkCEvalOk 6.0))
-!(assertEqual (continEval (opTree c_mul ((valueTree 1e308) (valueTree 2) (valueTree 0))) ()) (mkCEvalError "NonFinite"))
+;; Classic multiplies infinity by the last zero and returns NaN (interpreter.cc:144–154).
+!(assertEqual
+   (let (mkCEvalOk $product) (continEval (opTree c_mul ((valueTree 1e308) (valueTree 2) (valueTree 0))) ())
+     (isnan-math $product))
+   True)
 !(assertEqual (continEval (opTree c_add ()) ()) (mkCEvalError "ArityMismatch"))
 !(assertEqual (continEval (opTree c_sin ((valueTree 1) (valueTree 2))) ()) (mkCEvalError "ArityMismatch"))
 !(assertEqual (continEval (opTree c_div ((valueTree x))) ()) (mkCEvalError "ArityMismatch"))
