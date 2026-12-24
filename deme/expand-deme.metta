@@ -18,7 +18,7 @@
          )
      (case $context
        (((mkContinCtx $table $loss $coefficient)
-         (case (createRepresentation $nDeme $tree)
+         (case (createRepresentation $nDeme $tree (prepareContinTable $table))
            (((mkCEvalError $reason) ())
             ($reps (createDemeSpaces $demeIds $reps)))))
         ((mkActionCtx $nTrials $cpxRatio $targetScore) (createDeme $nDeme $demeIds $tree (param actions) (param perceptions)))
