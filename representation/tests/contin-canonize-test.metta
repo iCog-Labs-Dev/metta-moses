@@ -27,6 +27,13 @@
                                               (c_mul 0.0 x) (c_mul 0.0 y)) 1.0) 3))))
 !(assertEqual (continCanonize (canonTestTree (quote (c_mul 2 x y))) (x y))
    (canonTestTree (quote (c_add (c_mul (c_add (c_mul x y 1.0) 0.0 (c_mul 0.0 x) (c_mul 0.0 y)) 2) 0.0))))
+;; Classic add_constant_child swaps the first constant with the last term.
+;; canonize_times extracts the same constant and keeps the remaining factors in order.
+!(assertEqual (addConstantChild (map-atom (x 3 7 y) $term (continLeafTree $term)))
+              (((continLeafTree x) (continLeafTree y) (continLeafTree 7)) (continLeafTree 3)))
+!(assertEqual (canonizeTimes (canonTestTree (quote (c_mul x 3 7 y))))
+              ((canonTestTree (quote (c_mul x 7 y))) (continLeafTree 3)))
+
 ;; Ignored operators already in the tree remain. Linear mode introduces no additional division.
 !(assertEqual (continCanonize (canonTestTree (quote (c_div x y))) (x y))
    (canonTestTree

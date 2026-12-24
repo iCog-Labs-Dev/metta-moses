@@ -47,15 +47,24 @@
 (= (multAdd $tree)
    (mkTree (mkNode c_mul) ((continLeafTree 0.0) $tree)))
 
+;; Stop at the first numeric leaf. A fold would visit the remaining operands.
+;; $terms -- Remaining operands in tree order.
+;; $index -- Zero-based position of the next operand.
+;; Returns: The index and constant tree, or () if no constant exists.
+(= (firstContinConstant () $index) ())
+(= (firstContinConstant (cons $term $rest) $index)
+   (if (isContinConstant $term)
+       ($index $term)
+       (firstContinConstant $rest (+ $index 1))))
+
 ;; Separate the first numeric child, swapping it with the last child as in add_constant_child.
 ;; $terms -- Summands in exemplar order.
 ;; Returns: The remaining terms and the constant, which defaults to zero.
 (= (addConstantChild $terms)
-   (case (filter-atom $terms $term (isContinConstant $term))
+   (case (firstContinConstant $terms 0)
      ((() ($terms (continLeafTree 0.0)))
-      ((cons $constant $more)
-       (let* ((($prefix ($last)) (List.splitAt (- (size-atom $terms) 1) $terms))
-              ($index (List.index $terms $constant)))
+      (($index $constant)
+       (let ($prefix ($last)) (List.splitAt (- (size-atom $terms) 1) $terms)
          ((List.replaceAt $prefix $index $last) $constant))))))
 
 ;; Place the scale last. Keep a multi-factor product together when it already has a coefficient.
@@ -64,11 +73,10 @@
 (= (canonizeTimes $tree)
    (case $tree
      (((mkTree (mkNode c_mul) $factors)
-       (case (filter-atom $factors $factor (isContinConstant $factor))
+       (case (firstContinConstant $factors 0)
          ((() (List.concat $factors ((continLeafTree 1.0))))
-          ((cons $constant $more)
-           (let $rest (List.removeAtIdx $factors (List.index $factors $constant))
-             ((groupOperands c_mul $rest) $constant))))))
+          (($index $constant)
+           ((groupOperands c_mul (List.removeAtIdx $factors $index)) $constant)))))
       ($other ($tree (continLeafTree 1.0))))))
 
 ;; Expand the first factor while retaining the outer scale (linear_canonize_times).
