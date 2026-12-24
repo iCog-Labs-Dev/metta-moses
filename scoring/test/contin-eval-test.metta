@@ -79,3 +79,19 @@
           ($_clear (emptySpace &continSubtreeCache)))
      $reads)
    ())
+
+;; The denominator is active only for the two nonzero numerators (classic contin_eval, interpreter.cc:157-168).
+!(assertEqual
+   (let* (($table (mkITable ((0 1 2 0) (-1 -1 1 1)) (x y)))
+          ($_ (evalSubtree (preOrderExp (quotientTree) continLeaf) (continContext $table (0 1 2 3))))
+          ($reads (collapse (match &continSubtreeCache (subtree (mkRowSelection y $rows) $values) $rows)))
+          ($_clear (emptySpace &continSubtreeCache)))
+     $reads)
+   ((1 2)))
+
+;; A failed exponential must pass through log without losing either neighboring row.
+;; Classic contin_eval throws on exp(1000). The column evaluator reports NonFinite for that row.
+!(assertEqual
+   (evalContinTable (opTree c_log ((opTree c_exp ((valueTree x)))))
+                    (mkITable ((0 1000 0)) (x)))
+   ((mkCEvalOk 0.0) (mkCEvalError "NonFinite") (mkCEvalOk 0.0)))
