@@ -46,13 +46,14 @@
 ;; The run starts with no counted scorer calls: seed setup is not charged.
 (= (initialEvaluationCount $context) 0)
 
-;; Tree materialization is keyed by deme ID and instance. Boolean subtree
-;; scores are additionally keyed only by expression, so a new table run must
-;; clear that domain cache before scoring starts.
+;; Clear materialized trees and table-specific columns before the first generation.
+;; $context -- Scoring context for the new run.
+;; Returns: The reset result, which runMoses ignores.
 (= (resetDomainRunCaches $context)
    (let $_trees (clearSpace &treeSpace)
      (case $context
-       ((($prune $fsAlgo $truthTableBScore (mkITable $rows $labels)) (resetSubtreeCache))
+       (((mkContinCtx $table $loss $coefficient) (resetContinSubtreeCache))
+        (($prune $fsAlgo $truthTableBScore (mkITable $rows $labels)) (resetSubtreeCache))
         ($other True)))))
 
 (= (createInitialInstance $dscMp)

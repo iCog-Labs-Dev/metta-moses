@@ -2,14 +2,26 @@
 (: Bindings Type)
 (: mkBindings (-> Atom Bindings))
 
+;; Evaluate a standalone expression without reading or replacing the run's cached columns.
+;; $tree -- Continuous candidate tree.
+;; $table -- Standalone input table or a single row of bindings.
+;; $n -- Number of input rows.
+;; Returns: The tagged results in input order.
+(= (evalContinOnce $tree $table $n)
+   (let* (($_start (emptySpace &continEvalCache))
+          ($context (mkEvalContext $table (genList 0 (- $n 1)) &continEvalCache continColumn))
+          ($values (evalSubtree (preOrderExp $tree continLeaf) $context))
+          ($_clear (emptySpace &continEvalCache)))
+     $values))
+
 ;; Evaluate a single row of label bindings through the same column engine as a table.
 ;; $tree -- Continuous candidate tree.
 ;; $env -- Ordered label and value pairs for one row.
 ;; Returns: One mkCEvalOk value or mkCEvalError.
 (= (continEval $tree $env)
-   (car-atom (evalContinTable $tree (mkBindings $env) 1)))
+   (car-atom (evalContinOnce $tree (mkBindings $env) 1)))
 
-;; Reject missing or uneven columns before indexing. Only active rows need numeric conversion.
+;; Validate a standalone table before indexing. Only active rows need numeric conversion.
 ;; $tree -- Continuous candidate tree.
 ;; $columns -- Input values grouped by column.
 ;; $labels -- Column labels in table order.
@@ -19,21 +31,18 @@
        (let $sizes (List.map List.checkedLength $columns)
          (if (and (== (List.length $sizes) (List.length $labels))
                   (and (not (List.contains -1 $sizes)) (<= (size-atom (unique-atom $sizes)) 1)))
-             (evalContinTable $tree (mkITable $columns $labels) (ITable.rowCount $columns))
+             (evalContinOnce $tree (mkITable $columns $labels) (ITable.rowCount $columns))
              (mkCEvalError "InvalidEnvironment")))
        (mkCEvalError "InvalidEnvironment")))
 
-;; Scope the cache to this evaluation so a label cannot reuse another table's column.
+;; Reuse cached columns across candidates on a validated feature table.
 ;; $tree -- Continuous candidate tree.
-;; $table -- Input table or single row of bindings.
+;; $table -- Fixed feature table for scoring.
 ;; $n -- Number of input rows.
 ;; Returns: The tagged results in input order.
 (= (evalContinTable $tree $table $n)
-   (let* (($_start (emptySpace &continSubtreeCache))
-          ($exp (preOrderExp $tree continLeaf))
-          ($values (evalSubtree $exp (continContext $table (genList 0 (- $n 1)))))
-          ($_ (emptySpace &continSubtreeCache)))
-     $values))
+   (let $context (continContext $table (genList 0 (- $n 1)))
+     (evalSubtree (preOrderExp $tree continLeaf) $context)))
 
 ;; Resolve a row binding only when evaluation reaches its label.
 ;; $env -- Ordered label and value pairs for one row.
@@ -46,12 +55,16 @@
        (if (== $label $key) ($value) (varColumn (mkBindings $rest) $label)))
       ($bad (mkCEvalError "InvalidEnvironment")))))
 
-;; Keep row indices stable across all subtrees of this table.
-;; $table -- Input table or single row of bindings.
+;; Direct scoring calls can switch tables outside runMoses. Store the table once per cache.
+;; $table -- Fixed feature table for scoring.
 ;; $rows -- Original row indices to evaluate.
 ;; Returns: The context for evaluating selected numeric rows.
 (= (continContext $table $rows)
-   (mkEvalContext $table $rows &continSubtreeCache continColumn))
+   (let $_ (if (== (collapse (match &continSubtreeCache (continTable $table) True)) ())
+               (let $_clear (resetContinSubtreeCache)
+                 (add-atom &continSubtreeCache (continTable $table)))
+               True)
+     (mkEvalContext $table $rows &continSubtreeCache continColumn)))
 
 ;; Evaluate a numeric expression only for active rows. Skipped cells cannot raise errors.
 ;; $exp -- Wrapped operator, deferred error, numeric literal or label.
