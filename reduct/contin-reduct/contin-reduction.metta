@@ -4,7 +4,8 @@
 ;; Example -- (c_div x 4) -> (c_mul 0.25 x)
 (= (reduceContinTree $tree)
    (if (isContinTreeWellFormed $tree)
-       (rewriteArithmeticUp $tree (quote (orderedArithmetic ())))
+       (let $div (operatorAllowed c_div (param ignoreOps))
+         (rewriteArithmeticUp $tree (quote (orderedArithmetic $div))))
        (mkCEvalError "InvalidMaterializedTree")))
 
 ;; Decode and reduce the same candidate for scoring, caching and merging (representation.cc:330-337).

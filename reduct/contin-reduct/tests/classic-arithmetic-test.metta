@@ -346,7 +346,9 @@
               (arithmeticTestTree (quote (c_add (c_log (c_div (c_mul x z) (c_mul y w)))))))
 
 ;; Distribute one factor and reduce both quotients before comparing tree sizes.
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_mul x x (c_add (c_div y x) (c_div z x))))) (quote (reduceDistribute ((x y z w u v) reduceInvertConstant))))
+!(assertEqual (let $rules (continReductionRules (x y z w u v) reduceInvertConstant ())
+                (applyArithmeticPass (arithmeticTestTree (quote (c_mul x x (c_add (c_div y x) (c_div z x)))))
+                                     (quote (reduceDistribute $rules))))
               (arithmeticTestTree (quote (c_mul (c_add y z) x))))
 
 ;; Check the full effort-2 reduction after the individual rules.
@@ -546,3 +548,49 @@
     (map-atom (-3.4028234663852886e38 (py-call (float nan)) (py-call (float inf)) (py-call (float -inf)))
               $raw (isMergeScoreValid (mkCscore $raw 1 0.5 0.0 $raw) $context)))
   (False False False False))
+
+;; MOSES f88ccd327, contin_reduction.cc:74–117. Ignore a rewrite, but still fold closed constants.
+;; Save the caller's configuration so later tests use the original rules.
+!(bind! &savedContinIgnoreOps (param ignoreOps))
+!(set-param ignoreOps (quote (c_div)))
+!(assertEqual (arithmeticTestReduce (quote (c_div x 2))) (arithmeticTestTree (quote (c_div x 2))))
+!(assertEqual (arithmeticTestReduce (quote (c_div x x))) (arithmeticTestTree (quote (c_div x x))))
+!(assertEqual (arithmeticTestReduce (quote (c_div x (c_exp y)))) (arithmeticTestTree (quote (c_div x (c_exp y)))))
+!(assertEqual (arithmeticTestReduce (quote (c_div 6 2))) (continLeafTree 3.0))
+!(assertEqual (arithmeticTestReduce (quote (c_mul x (c_div y z))))
+              (arithmeticTestTree (quote (c_mul (c_div y z) x))))
+!(assertEqual (arithmeticTestReduce (quote (c_add (c_div x z) (c_div y z))))
+              (arithmeticTestTree (quote (c_add (c_div x z) (c_div y z)))))
+;; Distribution trials must use the same rules as the outer pass.
+!(assertEqual (arithmeticTestReduce (quote (c_mul x x (c_add (c_div y x) (c_div z x)))))
+              (arithmeticTestTree (quote (c_mul (c_add (c_div y x) (c_div z x)) x x))))
+;; The ordered pass and the representation both convert numeric leaves to floats.
+!(assertEqual (reduceContinTree (arithmeticTestTree (quote (c_div x 2))))
+              (arithmeticTestTree (quote (c_div x 2.0))))
+!(assertEqual (let* (($rep (representation (arithmeticTestTree (quote (c_div x 2))) 1 2 2))
+                     ($inst (schemaDefaultInstance (continFieldSchema $rep))))
+                (finalizeContinCandidate $rep $inst (x)))
+              (arithmeticTestTree (quote (c_div x 2.0))))
+
+;; Classic gates reduce_exp_log on sin and log, even when exp is ignored.
+!(set-param ignoreOps (quote (c_sin)))
+!(assertEqual (arithmeticTestReduce (quote (c_sin (c_add 6.283185307179586 x))))
+              (arithmeticTestTree (quote (c_sin (c_add 6.283185307179586 x)))))
+!(assertEqual (arithmeticTestReduce (quote (c_exp (c_log x)))) (arithmeticTestTree (quote (c_exp (c_log x)))))
+!(set-param ignoreOps (quote (c_exp)))
+!(assertEqual (arithmeticTestReduce (quote (c_exp (c_log x)))) (continLeafTree x))
+!(assertEqual (arithmeticTestReduce (quote (c_mul (c_exp x) (c_exp y))))
+              (arithmeticTestTree (quote (c_mul (c_exp x) (c_exp y)))))
+!(assertEqual (arithmeticTestReduce (quote (c_div x (c_exp y)))) (arithmeticTestTree (quote (c_div x (c_exp y)))))
+!(set-param ignoreOps (quote (c_log)))
+!(assertEqual (arithmeticTestReduce (quote (c_exp (c_log x)))) (arithmeticTestTree (quote (c_exp (c_log x)))))
+!(assertEqual (arithmeticTestReduce (quote (c_log (c_exp x)))) (arithmeticTestTree (quote (c_log (c_exp x)))))
+!(assertEqual (arithmeticTestReduce (quote (c_add (c_log x) (c_log y))))
+              (arithmeticTestTree (quote (c_add (c_log x) (c_log y)))))
+
+;; A disabled numeric sequence still permits basic identity removal.
+!(set-param ignoreOps (quote (c_sin c_div c_exp c_log)))
+!(assertEqual (arithmeticTestReduce (quote (c_add 0 (c_mul 1 x)))) (continLeafTree x))
+!(assertEqual (arithmeticTestReduce (quote (c_div x 2))) (arithmeticTestTree (quote (c_div x 2))))
+!(set-param ignoreOps &savedContinIgnoreOps)
+!(assertEqual (arithmeticTestReduce (quote (c_div x 2))) (arithmeticTestTree (quote (c_mul 0.5 x))))

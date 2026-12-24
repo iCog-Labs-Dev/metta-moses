@@ -91,6 +91,7 @@
 
 ;; Operators excluded from candidate generation.
 ;; Existing exemplar operators are preserved.
+;; Continuous reduction uses c_div, c_exp, c_log and c_sin to select the classic rewrites.
 !(add-atom &params (ignoreOps ()))
 
 ;; Classic representation.cc sets the step and expansion. problem-params.cc sets the depth.

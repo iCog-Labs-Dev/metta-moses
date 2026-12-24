@@ -20,10 +20,30 @@
 (= (continReduce $tree $labels $division)
    (if (isContinTreeWellFormed $tree)
        (if (if (areContinLabelsValid $labels ()) (hasDeclaredInputs $tree $labels) False)
-           (continReduction $tree ($labels $division))
+           (continReduction $tree (continReductionRules $labels $division (param ignoreOps)))
            (mkCEvalError "InvalidClassicContinLabels"))
        (mkCEvalError "InvalidMaterializedTree")))
 
+;; Select the numeric passes once per tree. Keep the order from contin_reduction.cc:74–117.
+;; $labels -- Feature labels in table order.
+;; $division -- Inversion rule for standalone reduction or scoring.
+;; $ignored -- Operators excluded by ignoreOps.
+;; Returns: Feature labels, enabled numeric passes and the flag for fraction rules.
+;; Example -- Ignoring c_div preserves (c_div x 2) while (c_div 6 2) still folds to 3.0.
+(= (continReductionRules $labels $division $ignored)
+   (let* (($sin (operatorAllowed c_sin $ignored))
+          ($div (operatorAllowed c_div $ignored))
+          ($log (operatorAllowed c_log $ignored))
+          ($exp (operatorAllowed c_exp $ignored))
+          ($expDiv (and $exp $div))
+          ;; Classic checks sin and log for reduce_exp_log (contin_reduction.cc:87–91).
+          ($expLog (and $sin $log))
+          ($schedule (quote ((reduceSin $sin) ($division $div) (reduceLogDivTimes $log)
+                             (reduceExpTimes $exp) (reduceExpDiv $expDiv) (reduceExpLog $expLog)
+                             (reduceTimesDiv $div) (reduceSumLog $log))))
+          ($enabled (filter-atom $schedule ($rule $allowed) $allowed))
+          ($passes (map-atom $enabled ($rule $allowed) $rule)))
+     ($labels $passes $div)))
 
 ;; Validate leaves before assigning positional keys. Missing names would share index -1.
 ;; $value -- Operator, constant or feature name.
@@ -40,7 +60,7 @@
 ;; Repeat the classic arithmetic schedule with size-limited factoring and distribution.
 ;; Reference: classic contin_reduction.cc and meta_rules.cc, ignore_size_increase.
 ;; $tree -- Tree before this reduction round.
-;; $rules -- Feature labels and the division rule used throughout reduction.
+;; $rules -- Feature labels, enabled numeric passes and the flag for fraction rules.
 ;; Returns: The reduced tree after the rules reach a fixed point.
 ;; Example -- (c_add (c_mul x y) (c_mul x z)) -> (c_mul (c_add y z) x)
 (= (continReduction $tree $rules)
@@ -55,17 +75,19 @@
 ;; Apply the classic downward factoring pass, then one basic pass sequence.
 ;; $tree -- Current arithmetic tree.
 ;; $labels -- Feature labels in table order.
-;; $division -- Inversion rule for this candidate.
+;; $passes -- Enabled numeric rules in classic order.
+;; $div -- Whether division rewrites are enabled.
 ;; Returns: The tree after factoring and one basic pass.
 ;; Example -- (c_add (c_div x z) (c_div y z)) -> (c_div (c_add x y) z)
-(= (factorClassicArithmetic $tree ($labels $division))
-   (let $factored (rewriteArithmeticDown $tree (quote (reduceFactorize $labels)))
-     (classicArithmeticPasses (rewriteArithmeticDown $factored (quote (reduceFactorizeFraction $labels))) ($labels $division))))
+(= (factorClassicArithmetic $tree ($labels $passes $div))
+   (let* (($factored (rewriteArithmeticDown $tree (quote (reduceFactorize $labels))))
+          ($result (if $div (rewriteArithmeticDown $factored (quote (reduceFactorizeFraction $labels))) $factored)))
+     (classicArithmeticPasses $result ($labels $passes $div))))
 
 ;; Repeat the basic pass sequence until the tree is stable.
 ;; Reference: classic contin_reduction.cc, iter_without_factorize_distribute.
 ;; $tree -- Tree before the next reduction round.
-;; $rules -- Feature labels and the division rule used throughout reduction.
+;; $rules -- Feature labels, enabled numeric passes and the flag for fraction rules.
 ;; Returns: The stable tree after the basic passes.
 ;; Example -- (c_mul 0.5 2 y) -> y
 (= (repeatClassicArithmetic $tree $rules)
@@ -75,10 +97,11 @@
 ;; Run one sequence of the basic rules. Quote pass descriptors so live operators stay inert.
 ;; $tree -- Current arithmetic tree.
 ;; $labels -- Feature labels in table order.
-;; $division -- Inversion rule for this candidate.
+;; $passes -- Enabled numeric rules in classic order.
+;; $div -- Whether division rewrites are enabled.
 ;; Returns: The tree after one sequence of basic passes.
 ;; Example -- (c_add 0 (c_mul 1 x)) -> (c_mul x)
-(= (classicArithmeticPasses $tree ($labels $division))
+(= (classicArithmeticPasses $tree ($labels $passes $div))
    (let* (($products (rewriteArithmeticDown $tree (quote (reduceTimesOneZero $labels))))
           ($sums (rewriteArithmeticDown $products (quote (reducePlusZero $labels))))
           ($leveled (rewriteArithmeticDown $sums (quote (level $labels))))
@@ -86,11 +109,10 @@
           ($collapsed (rewriteArithmeticDown $folded (quote (reducePlusTimesOneChild $labels))))
           ($cleanSums (rewriteArithmeticDown $collapsed (quote (reducePlusZero $labels))))
           ($cleanProducts (rewriteArithmeticDown $cleanSums (quote (reduceTimesOneZero $labels))))
-          ($expanded (foldl-atom (quote (reduceSin $division reduceLogDivTimes
-                                        reduceExpTimes reduceExpDiv reduceExpLog reduceTimesDiv reduceSumLog))
-                         $cleanProducts $acc $rule (rewriteArithmeticDown $acc (numericRule $rule))))
+          ($expanded (foldl-atom $passes $cleanProducts $acc $rule
+                       (rewriteArithmeticDown $acc (numericRule $rule))))
           ($ordered (rewriteArithmeticUp $expanded (quote (reorderCommutative $labels)))))
-     (rewriteArithmeticDown $ordered (numericRule reduceFraction))))
+     (if $div (rewriteArithmeticDown $ordered (numericRule reduceFraction)) $ordered)))
 
 ;; Apply a pass before visiting the resulting node's children.
 ;;   $tree: Current subtree.
@@ -111,12 +133,12 @@
 ;; $operator -- Operator or leaf value at the current node.
 ;; $children -- Current child subtrees.
 ;; $rule -- Pass selected by the entry point.
-;; $labels -- Feature order, a numeric rule or the reduction settings for distribution.
+;; $labels -- Feature order, numeric rule, division flag or distribution settings.
 ;; Returns: The rewritten node or the original tree for an unrelated operator.
 (= (applyArithmeticPass (mkTree (mkNode $operator) $children) ($rule $labels))
    (let $tree (mkTree (mkNode $operator) $children)
      (case $rule
-       ((orderedArithmetic (reduceOrderedNode $operator $children))
+       ((orderedArithmetic (reduceOrderedNode $operator $children $labels))
         (numericRule (applyNumericRule $tree $labels))
         ;; Only sums and products admit the associative and commutative passes.
         ($other
@@ -328,7 +350,7 @@
 ;; Reference: classic contin_rules.cc, reduce_distribute.
 ;; $tree -- Product before distribution.
 ;; $operands -- Its ordered factors.
-;; $rules -- Feature labels and division rule for each trial.
+;; $rules -- The same reduction settings as the outer pass.
 ;; Returns: The first accepted product or the original tree.
 ;; Example -- (c_mul -1 (c_add (c_mul -1 x) 2)) -> (c_add -2.0 x)
 (= (reduceDistribute $tree $operands $rules)
@@ -347,7 +369,7 @@
 ;; $operands -- All of its factors.
 ;; $terms -- Addends of the first sum.
 ;; $factors -- Remaining factors to try.
-;; $rules -- Feature labels and division rule for each trial.
+;; $rules -- The same reduction settings as the outer pass.
 ;; $size -- Node count of the original product.
 ;; Returns: The first trial within the size limit or the original tree.
 (= (tryArithmeticDistribution $tree $operands (mkTree (mkNode c_add) $terms) $factors $rules $size)
@@ -385,13 +407,14 @@
 ;; Apply the ordered arithmetic rules after the shared bottom-up walk.
 ;; $op -- Operator or terminal value.
 ;; $children -- Already reduced children.
+;; $div -- Whether to invert constant denominators.
 ;; Returns: A simplified subtree with failed constant folds intact.
 ;; Example -- (c_add (c_sin x) (c_sin x)) -> (c_mul 2.0 (c_sin x))
-(= (reduceOrderedNode $op $children)
+(= (reduceOrderedNode $op $children $div)
    ;; Quote the operator names to avoid calling the live arithmetic heads.
    (let $tree (if (List.contains $op (quote (c_add c_mul)))
                    (if (== $children ()) (continLeafTree $op) (reduceOrderedNary $op $children))
-                   (if (== $op c_div)
+                   (if (and $div (== $op c_div))
                        (case (reduceInvertConstant $children)
                          (((mkTree (mkNode c_mul) $factors) (reduceOrderedNary c_mul $factors))
                           ($result $result)))
