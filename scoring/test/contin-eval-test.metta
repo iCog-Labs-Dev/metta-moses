@@ -50,6 +50,32 @@
 !(assertEqual (continEval (opTree c_div ((valueTree 6) (valueTree 2))) ()) (mkCEvalOk 3.0))
 !(assertEqual (continEval (opTree c_mul ((valueTree 0) (opTree c_exp ((valueTree 1000))))) ()) (mkCEvalOk 0.0))
 !(assertEqual (continEval (opTree c_exp ((valueTree 1000))) ()) (mkCEvalError "NonFinite"))
+
+;; Classic contin_eval keeps overflow in products and sums (interpreter.cc:131–154).
+;; A zero first factor still skips the remaining operands.
+!(assertEqual
+   (evalContinTable (opTree c_mul ((valueTree x) (valueTree 1e308))) (mkITable ((2 -2 0)) (x)))
+   ((mkCEvalOk (py-call (builtins.float "inf"))) (mkCEvalOk (py-call (builtins.float "-inf"))) (mkCEvalOk 0.0)))
+!(assertEqual (continEval (opTree c_add ((valueTree 1e308) (valueTree 1e308))) ())
+              (mkCEvalOk (py-call (builtins.float "inf"))))
+
+;; Build a shared input for the parent operators in classic contin_eval (interpreter.cc:157–192).
+;; Returns: A product that overflows before its parent evaluates it.
+(= (overflowProduct) (opTree c_mul ((valueTree 1e308) (valueTree 2))))
+!(assertEqual (continEval (opTree c_div ((valueTree 1) (overflowProduct))) ()) (mkCEvalOk 0.0))
+!(assertEqual (continEval (opTree c_div ((overflowProduct) (valueTree 2))) ()) (mkCEvalError "NonFinite"))
+!(assertEqual (continEval (opTree c_log ((overflowProduct))) ()) (mkCEvalError "NonFinite"))
+!(assertEqual (continEval (opTree c_exp ((overflowProduct))) ()) (mkCEvalError "NonFinite"))
+!(assertEqual (isnan-math (getCEvalValue (continEval (opTree c_sin ((overflowProduct))) ()))) True)
+;; An infinite product times zero yields NaN. Only a zero product stops the fold.
+!(assertEqual
+   (let $product (opTree c_mul ((valueTree 1e308) (valueTree 2) (valueTree 0)))
+     (isnan-math (getCEvalValue (continEval (opTree c_exp ($product)) ()))))
+   True)
+!(assertEqual
+   (continEval (opTree c_mul ((valueTree 1e308) (valueTree 2) (valueTree 0) (opTree c_log ((valueTree 0))))) ())
+   (mkCEvalError "LogNonPositive"))
+
 !(assertEqual (continEval (opTree c_add ((valueTree 0) (valueTree missing))) ()) (mkCEvalError "UnknownLabel"))
 !(assertEqual (evalContinTable (valueTree missing) (mkITable ((1 2)) (x)))
               ((mkCEvalError "UnknownLabel") (mkCEvalError "UnknownLabel")))
