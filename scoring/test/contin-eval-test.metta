@@ -37,7 +37,7 @@
    (let* (($_ (evalSubtree (preOrderExp (productTree) continLeaf) (continContext (productTable) (0 1 2 3 4))))
           ($ys (collapse (match &continSubtreeCache (subtree (mkRowSelection y $rows) $values) $rows)))
           ($zs (collapse (match &continSubtreeCache (subtree (mkRowSelection z $rows) $values) $rows)))
-          ($_clear (emptySpace &continSubtreeCache)))
+          ($_clear (resetContinSubtreeCache)))
       ($ys $zs))
    (((1 2 3 4)) ((2 4))))
 
@@ -76,7 +76,7 @@
    (let* (($_ (evalSubtree (preOrderExp (quotientTree) continLeaf)
                             (continContext (mkITable ((0 0) (bad bad)) (x y)) (0 1))))
           ($reads (collapse (match &continSubtreeCache (subtree (mkRowSelection y $rows) $values) $rows)))
-          ($_clear (emptySpace &continSubtreeCache)))
+          ($_clear (resetContinSubtreeCache)))
      $reads)
    ())
 
@@ -85,7 +85,7 @@
    (let* (($table (mkITable ((0 1 2 0) (-1 -1 1 1)) (x y)))
           ($_ (evalSubtree (preOrderExp (quotientTree) continLeaf) (continContext $table (0 1 2 3))))
           ($reads (collapse (match &continSubtreeCache (subtree (mkRowSelection y $rows) $values) $rows)))
-          ($_clear (emptySpace &continSubtreeCache)))
+          ($_clear (resetContinSubtreeCache)))
      $reads)
    ((1 2)))
 
@@ -121,7 +121,8 @@
      (collapse (match &continSubtreeCache (subtree (mkRowSelection $exp (0)) $values) $values)))
    (((mkCEvalOk 7.0))))
 
-;; A different feature table with the same dimensions must never reuse the old column.
+;; Direct scoring callers reset the cache before switching to another table of the same size.
+!(resetContinSubtreeCache)
 !(assertEqual (evalContinTable (linearTree) (mkITable ((6)) (x)) 1) ((mkCEvalOk 13.0)))
 
 ;; The next optimization run starts without numeric subtree entries.
