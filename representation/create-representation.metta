@@ -36,3 +36,28 @@
    (let $demeNumbers (range 0 1 $nDeme)
      (map-atom $demeNumbers $x
        (actionRepresentationWithKnobs $tree $actions $perceptions 0))))
+
+;; Continuous demes share the same deterministic knob layout.
+;; $nDeme -- Number of demes to create.
+;; $tree -- Continuous exemplar tree.
+;; Returns: One representation per deme or mkCEvalError.
+(= (createRepresentation $nDeme $tree)
+   (case (representation $tree)
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      ($rep (List.generate $nDeme $rep)))))
+
+;; Expand the exemplar once before building the shared continuous representation.
+;; $nDeme -- Number of demes to create.
+;; $tree -- Reduced exemplar.
+;; $inputs -- Prepared continuous data, a table error or standalone feature labels.
+;; Returns: One representation per deme or the first construction error.
+(= (createRepresentation $nDeme $tree $inputs)
+   (let $canonical
+        (case $inputs
+          (((mkContinData (mkITable $columns $labels) $targets $rows)
+            (canonizeContinExemplar $tree $labels))
+           ((mkCEvalError $reason) $inputs)
+           ($labels (continCanonize $tree $labels))))
+     (case $canonical
+       (((mkCEvalError $reason) $canonical)
+        ($expanded (createRepresentation $nDeme $expanded))))))

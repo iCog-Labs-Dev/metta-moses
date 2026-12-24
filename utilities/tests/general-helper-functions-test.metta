@@ -30,6 +30,15 @@
 !(assertEqual (get-type-reduce (Foo 1 2)) (Bar Number Number))
 !(assertEqual (get-type-reduce (Foo 1 "2")) (Bar Number String))
 
+;; Tests for finite integer predicates.
+!(assertEqual (isFiniteInteger 2) True)
+!(assertEqual (isFiniteInteger 2.5) False)
+!(assertEqual (isFiniteInteger Something) False)
+!(assertEqual (isFiniteInteger (py-call (float inf))) False)
+!(assertEqual (isFiniteNatural 0) True)
+!(assertEqual (isFiniteNatural -1) False)
+!(assertEqual (isFiniteNatural 2.5) False)
+
 ;; Tests for the function 'concatTuple' ;; FIX: Failing Test case
 !(println! ("test appending instead of concat touples"))
 !(assertEqual (append () (3 4)) (3 4))

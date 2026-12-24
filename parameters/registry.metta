@@ -28,3 +28,10 @@
           ($__ (add-atom    &params ($name $newVal)))
          )
         $newVal))
+
+;; Apply the same exclusions to canonicalization and reduction as classic problem-params.cc.
+;; Returns: Explicit exclusions plus the four nonlinear operators in linear regression mode.
+(= (continIgnoreOps)
+   (if (param linearRegression)
+       (union-atom (quote (c_div c_sin c_log c_exp)) (param ignoreOps))
+       (param ignoreOps)))

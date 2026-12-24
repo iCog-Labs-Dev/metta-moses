@@ -50,9 +50,13 @@
       (let $reps (createRepresentation $nDeme $exemplar $actions $perceptions)
             (createDemeSpaces $demeIds $reps)))
 
-;; Classic C++ MOSES discards every representation whose field set is empty,
-;; regardless of the scoring domain. An empty MeTTa disc map is equivalent:
-;; there is no coordinate that an optimizer can vary.
+;; Classic MOSES skips empty field sets. Each continuous knob contributes at least one coordinate.
+;; $entries -- Continuous knob map entries.
+;; $tree -- Annotated tree, unused for this check.
+;; Returns: True if the map contains at least one knob.
+(= (representationExpandable (mkRep (mkKbMap (mkContinMp $entries)) $tree))
+   (> (MultiMap.length $entries) 0))
+;; Each discrete map entry contributes one coordinate.
 (= (representationExpandable
       (mkRep (mkKbMap (mkDscMp $mmp)) $tree))
    (> (MultiMap.length $mmp) 0))

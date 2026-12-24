@@ -70,6 +70,8 @@
 !(import! &self scoring/cacheSpace)
 !(import! &self scoring/fitness)
 !(import! &self scoring/boolean-ops)
+!(import! &self scoring/contin-ops)
+!(import! &self scoring/contin-eval)
 ;; Action engine: registry (structural/cleanup operator membership only;
 ;; operator clauses are bare heads found by the evaluator's reduce
 ;; dispatch) -> evaluator -> structural operators.
@@ -101,8 +103,27 @@
 !(import! &self representation/add-logical-knobs)
 !(import! &self representation/build-logical)
 !(import! &self representation/build-action)
+!(import! &self representation/contin-spec)
+!(import! &self representation/contin-stepper)
+!(import! &self representation/build-contin)
 !(import! &self representation/build-knobs)
+!(import! &self representation/field-schema)
+!(import! &self representation/instance)
 !(import! &self representation/candidate)
+
+;; Continuous candidate reduction and scoring share the column evaluator.
+!(import! &self reduct/contin-reduct/contin-helpers)
+!(import! &self reduct/contin-reduct/reduce-identities)
+!(import! &self reduct/contin-reduct/reorder-commutative)
+!(import! &self reduct/contin-reduct/reduce-nary)
+!(import! &self reduct/contin-reduct/numeric-rules)
+!(import! &self reduct/contin-reduct/reduce-division)
+!(import! &self reduct/contin-reduct/fold-constants)
+!(import! &self reduct/contin-reduct/reduce-nonlinear)
+!(import! &self reduct/contin-reduct/classic-arithmetic)
+!(import! &self reduct/contin-reduct/contin-reduction)
+!(import! &self scoring/contin-score)
+!(import! &self representation/contin-canonize)
 
 ;; ---- Action fitness packages ----
 ;; ttt-action-registration DEFINES the tic-tac-toe fitness functions
@@ -141,8 +162,6 @@
 !(import! &self metapopulation/exemplar-type)
 !(import! &self metapopulation/exemplar-selection)
 !(import! &self metapopulation/metapopulation)
-
-!(import! &self representation/instance)
 
 !(import! &self deme/deme-id-creation)
 !(import! &self deme/score-deme)
