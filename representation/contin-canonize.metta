@@ -135,21 +135,30 @@
    (case $tree
      (((mkTree (mkNode c_div) $args)
        (mkTree (mkNode c_add) ((canonizeDiv $tree $settings) (continLeafTree 0.0))))
-      ($other
-       (let* ((($body $tail)
-               (case $tree
-                 (((mkTree (mkNode c_add) $terms)
-                   (let* ((($rest $bias) (addConstantChild $terms))
-                          (($plain $fractions) (partitionOperands isNotDivision $rest))
-                          ;; Each move_after in classic inserts a quotient at the same position.
-                          ($expanded (map-atom (reverse $fractions) $fraction (canonizeDiv $fraction $settings))))
-                     ((mkTree (mkNode c_add) $plain) (List.concat $expanded ($bias)))))
-                  ($term ((if (isLeafValue $term 0) (mkTree (mkNode c_add) ()) $term)
-                          ((continLeafTree 0.0)))))))
-              ($first (if $divide
-                          (canonizeDiv (mkTree (mkNode c_div) ($body (continLeafTree 1.0))) $settings)
-                          (linearCanonizeTimes $body $settings))))
-         (mkTree (mkNode c_add) (cons $first $tail)))))))
+
+      ((mkTree (mkNode c_add) $terms)
+       (let* ((($rest $bias) (addConstantChild $terms))
+              (($plain $fractions) (partitionOperands isNotDivision $rest))
+              ($body (mkTree (mkNode c_add) $plain))
+              ($first (canonizeContinTerm $body $settings $divide))
+              ;; Each move_after in classic inserts a quotient at the same position.
+              ($expanded (map-atom (reverse $fractions) $fraction (canonizeDiv $fraction $settings))))
+         (mkTree (mkNode c_add) (cons $first (List.concat $expanded ($bias))))))
+
+      ($term
+       (let* (($body (if (isLeafValue $term 0) (mkTree (mkNode c_add) ()) $term))
+              ($first (canonizeContinTerm $body $settings $divide)))
+         (mkTree (mkNode c_add) ($first (continLeafTree 0.0))))))))
+
+;; Expand the leading term and give it a denominator of one when division is enabled.
+;; $tree -- Sum without its bias and quotients, or a standalone term.
+;; $settings -- Linear mode and the inactive terms.
+;; $divide -- Whether to introduce a new denominator.
+;; Returns: A scaled term or a quotient with an initial denominator of one.
+(= (canonizeContinTerm $tree $settings $divide)
+   (if $divide
+       (canonizeDiv (mkTree (mkNode c_div) ($tree (continLeafTree 1.0))) $settings)
+       (linearCanonizeTimes $tree $settings)))
 
 ;; Identify summands that stay in the first term of the canonical sum.
 ;; $op -- Operator or leaf value.
