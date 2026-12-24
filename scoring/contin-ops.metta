@@ -94,96 +94,102 @@
           ($fixed (mkCEvalError "ArityMismatch")))))
       ($bad (mkCEvalError "InvalidTree")))))
 
-;; Add operands from left to right. Quote live operator heads until combineNode dispatches them.
+;; Add the next summand.
+;; $sum -- Running sum.
+;; $value -- Next summand.
+;; Returns: The new sum.
+(= (continArithmetic c_add ($sum $value)) (+ $sum $value))
+
+;; Multiply by the next factor.
+;; $product -- Running product.
+;; $value -- Next factor.
+;; Returns: The new product.
+(= (continArithmetic c_mul ($product $value)) (* $product $value))
+
+;; Divide after evalFold has excluded rows with zero numerators.
+;; $num -- Nonzero numerator.
+;; $den -- Denominator.
+;; Returns: The quotient or a DivisionByZero error.
+(= (continArithmetic c_div ($num $den))
+   (if (isNumericZero $den) (mkCEvalError "DivisionByZero") (/ $num $den)))
+
+;; Compute the natural logarithm.
+;; $value -- Logarithm argument.
+;; Returns: The logarithm or a LogNonPositive error.
+(= (continArithmetic c_log ($value))
+   (if (<= $value 0) (mkCEvalError "LogNonPositive") (py-call (math.log $value))))
+
+;; Compute the natural exponential.
+;; $value -- Exponent.
+;; Returns: The exponential of the input.
+(= (continArithmetic c_exp ($value)) (py-call (math.exp $value)))
+
+;; Compute the sine of an angle.
+;; $value -- Angle in radians.
+;; Returns: The sine of the input.
+(= (continArithmetic c_sin ($value)) (py-call (math.sin $value)))
+
+;; Preserve the first operand error. Catch arithmetic exceptions before PeTTa's reduce can discard the row.
+;; $op -- Arithmetic operator for this row.
+;; $args -- Tagged operands in evaluation order.
+;; Returns: A checked number or the first error for the row.
+(= (applyContin $op $args)
+   (if (once (is-member (mkCEvalError $reason) $args))
+       (mkCEvalError $reason)
+       (let* (($values (map-atom $args $arg (getCEvalValue $arg)))
+              ($result (catch (continArithmetic $op $values))))
+         (if (== (get-type $result) CEvalResult) $result (continCheckedNumber $result)))))
+
+;; Add operands from left to right.
 ;; Returns: A fold from zero that stops on error.
 (= (continOperator c_add) (mkContinOperator oneOrMore (mkFold (mkCEvalOk 0.0) isCEvalOk)))
 
-;; Add the next summand and check for overflow.
-;; $acc -- Running sum.
-;; $value -- Next summand.
-;; Returns: The checked sum.
-(= (c_add ((mkCEvalOk $acc) (mkCEvalOk $value))) (continCheckedNumber (catch (+ $acc $value))))
-
-;; Pass a failed summand back to the caller.
-;; $acc -- Running sum.
-;; $reason -- Error from the operand.
-;; Returns: The original mkCEvalError.
-(= (c_add ((mkCEvalOk $acc) (mkCEvalError $reason))) (mkCEvalError $reason))
+;; Add one summand to the row's total.
+;; $args -- Running sum and next summand as tagged results.
+;; Returns: The checked sum or a row error.
+(= (c_add $args) (applyContin c_add $args))
 
 ;; Multiply operands from left to right.
 ;; Returns: A fold from one that stops on zero or error.
 (= (continOperator c_mul) (mkContinOperator oneOrMore (mkFold (mkCEvalOk 1.0) isNonZeroResult)))
 
-;; Check the product before reading another factor.
-;; $acc -- Running product.
-;; $value -- Next factor.
-;; Returns: The checked product.
-(= (c_mul ((mkCEvalOk $acc) (mkCEvalOk $value))) (continCheckedNumber (catch (* $acc $value))))
-
-;; Propagate a failed factor before considering any later zeros.
-;; $acc -- Running product.
-;; $reason -- Error from the operand.
-;; Returns: The original mkCEvalError.
-(= (c_mul ((mkCEvalOk $acc) (mkCEvalError $reason))) (mkCEvalError $reason))
+;; Apply one factor to the row's product.
+;; $args -- Running product and next factor as tagged results.
+;; Returns: The checked product or a row error.
+(= (c_mul $args) (applyContin c_mul $args))
 
 ;; Evaluate the numerator first.
 ;; Returns: A two-operand fold that skips the denominator on zero or error.
 (= (continOperator c_div) (mkContinOperator 2 (mkFoldFirst isNonZeroResult)))
 
-;; Report division by zero for a nonzero numerator.
-;; $num -- Nonzero numerator.
-;; $den -- Denominator.
-;; Returns: The checked quotient or a DivisionByZero or NonFinite error.
-(= (c_div ((mkCEvalOk $num) (mkCEvalOk $den)))
-   (if (isNumericZero $den) (mkCEvalError "DivisionByZero")
-       (continCheckedNumber (catch (/ $num $den)))))
-
-;; Preserve an error from the denominator.
-;; $num -- Nonzero numerator.
-;; $reason -- Error from the operand.
-;; Returns: The original mkCEvalError.
-(= (c_div ((mkCEvalOk $num) (mkCEvalError $reason))) (mkCEvalError $reason))
+;; Divide the operands of an active row.
+;; $args -- Nonzero numerator and denominator as tagged results.
+;; Returns: The checked quotient or a row error.
+(= (c_div $args) (applyContin c_div $args))
 
 ;; Evaluate the argument before taking its logarithm.
 ;; Returns: An eager unary rule.
 (= (continOperator c_log) (mkContinOperator 1 mkEager))
 
-;; Compute the natural logarithm for positive values.
-;; $value -- Logarithm argument.
-;; Returns: The checked logarithm or a LogNonPositive error.
-(= (c_log ((mkCEvalOk $value)))
-   (if (<= $value 0) (mkCEvalError "LogNonPositive")
-       (continCheckedNumber (catch (py-call (math.log $value))))))
-
-;; Preserve an argument error before checking the logarithm domain.
-;; $reason -- Error from the operand.
-;; Returns: The original mkCEvalError.
-(= (c_log ((mkCEvalError $reason))) (mkCEvalError $reason))
+;; Evaluate the logarithm for one row.
+;; $args -- A single tagged argument.
+;; Returns: The checked logarithm or a row error.
+(= (c_log $args) (applyContin c_log $args))
 
 ;; Evaluate the exponent before computing the exponential.
 ;; Returns: An eager unary rule.
 (= (continOperator c_exp) (mkContinOperator 1 mkEager))
 
-;; Check that the exponential is finite.
-;; $value -- Exponent.
-;; Returns: The checked exponential or a NonFinite error.
-(= (c_exp ((mkCEvalOk $value))) (continCheckedNumber (catch (py-call (math.exp $value)))))
-
-;; Propagate an argument error without calling the exponential.
-;; $reason -- Error from the operand.
-;; Returns: The original mkCEvalError.
-(= (c_exp ((mkCEvalError $reason))) (mkCEvalError $reason))
+;; Evaluate the exponential for one row.
+;; $args -- A single tagged exponent.
+;; Returns: The checked exponential or a row error.
+(= (c_exp $args) (applyContin c_exp $args))
 
 ;; Evaluate the angle before computing its sine.
 ;; Returns: An eager unary rule.
 (= (continOperator c_sin) (mkContinOperator 1 mkEager))
 
-;; Check the sine result before returning it.
-;; $value -- Angle in radians.
-;; Returns: The checked sine.
-(= (c_sin ((mkCEvalOk $value))) (continCheckedNumber (catch (py-call (math.sin $value)))))
-
-;; Propagate an argument error without calling sine.
-;; $reason -- Error from the operand.
-;; Returns: The original mkCEvalError.
-(= (c_sin ((mkCEvalError $reason))) (mkCEvalError $reason))
+;; Evaluate the sine for one row.
+;; $args -- A single tagged angle in radians.
+;; Returns: The checked sine or a row error.
+(= (c_sin $args) (applyContin c_sin $args))
