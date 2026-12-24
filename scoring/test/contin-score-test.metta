@@ -38,8 +38,12 @@
               (mkCEvalError "InvalidTable"))
 !(assertEqual (continScoreTree (regressionConstant 1e308) (regressionCSV "target") abs_error 0.0)
               (mkCscore (py-call (float -inf)) 1 0.0 0.0 (py-call (float -inf))))
+
+;; Direct scoring uses one cache per feature table. Reset it when the fixture changes.
+!(resetContinSubtreeCache)
 !(assertEqual (continScoreTree (regressionConstant 1e308) (mkITable ((0)) (y)) abs_error 1e308)
               (mkCscore (py-call (float -inf)) 1 (py-call (float inf)) 0.0 (py-call (float -inf))))
+!(resetContinSubtreeCache)
 !(assertEqual (continScoreTree (regressionConstant 3) (mkITable ((3 3)) (y)) squared_error 0.0)
               (mkCscore 0.0 1 0.0 0.0 0.0))
 
@@ -50,6 +54,7 @@
 !(assertEqual (continScoreTree (regressionFeatureTree) (malformedRegressionCSV) squared_error 0.0)
               (malformedRegressionCSV))
 
+!(resetContinSubtreeCache)
 ;; Classic charges one for division and each leaf, while a first-factor zero
 ;; makes the product subtree cost zero.
 !(assertEqual (continScoreTree
@@ -71,6 +76,7 @@
 !(assertEqual (continTreeComplexity
     (mkTree (mkNode c_mul) ((mkTree (mkNode c_sin) ((regressionFeatureTree))) (regressionConstant 3)))) 3)
 
+!(resetContinSubtreeCache)
 ;; The local C++ loss probe at f88ccd327 returned this binary32 contribution.
 !(assertEqual (continScoreDetails (regressionConstant 3.1) (mkITable ((3.0)) (target)) squared_error 0.0)
     (mkContinScore (mkCscore -0.009999999776482582 1 0.0 0.0 -0.009999999776482582)
@@ -80,14 +86,17 @@
 ;; Zero numerators skip the denominator independently for each row.
 (= (regressionQuotient)
    (mkTree (mkNode c_div) ((regressionFeatureTree) (mkTree (mkNode y) ()))))
+!(resetContinSubtreeCache)
 !(assertEqual (continScoreDetails (regressionQuotient)
    (mkITable ((0 6) (0 3) (1 2)) (feature_name y target)) squared_error 0.0)
    (mkContinScore (mkCscore -1.0 3 0.0 0.0 -1.0) (mkBScore (-1.0 0.0))))
+!(resetContinSubtreeCache)
 ;; The first loss overflows. Scoring continues until the second prediction divides by zero.
 !(assertEqual (continScoreTree (regressionQuotient)
    (mkITable ((1e20 6) (1 0) (0 2)) (feature_name y target)) squared_error 0.0)
    (mkCEvalError "DivisionByZero"))
 
+!(resetContinSubtreeCache)
 ;; Measured with MOSES f88ccd327 (contin_bscore, sum_bscore and behave_cscore).
 ;; Each row fits binary32. Only the final conversion of the accumulated sum overflows.
 !(assertEqual
@@ -96,12 +105,14 @@
   (mkContinScore (mkCscore (py-call (float -inf)) 1 0.0 0.0 (py-call (float -inf)))
                  (mkBScore (-1.9999999360571385e+38 -1.9999999360571385e+38))))
 
+!(resetContinSubtreeCache)
 ;; Double accumulation preserves the two unit losses at the binary32 precision boundary.
 !(assertEqual
   (continScoreTree (regressionFeatureTree)
     (mkITable ((16777216 1 1) (0 0 0)) (feature_name target)) abs_error 0.0)
   (mkCscore -16777218.0 1 0.0 0.0 -16777218.0))
 
+!(resetContinSubtreeCache)
 ;; An infinite loss does not discard subsequent row scores or the complexity penalty.
 !(assertEqual
   (continScoreDetails (regressionFeatureTree)
@@ -109,26 +120,31 @@
   (mkContinScore (mkCscore (py-call (float -inf)) 1 0.5 0.0 (py-call (float -inf)))
                  (mkBScore ((py-call (float -inf)) -1.0))))
 
+!(resetContinSubtreeCache)
 ;; Two finite binary64 values can overflow during subtraction.
 !(assertEqual
   (continScoreTree (regressionFeatureTree)
     (mkITable ((1e308) (-1e308)) (feature_name target)) abs_error 0.0)
   (mkCscore (py-call (float -inf)) 1 0.0 0.0 (py-call (float -inf))))
 
+!(resetContinSubtreeCache)
 ;; Isolate overflow in the coefficient, the penalty product and the final subtraction.
 !(assertEqual
   (continScoreTree (regressionFeatureTree)
     (mkITable ((1) (3)) (feature_name target)) squared_error 1e308)
   (mkCscore -4.0 1 (py-call (float inf)) 0.0 (py-call (float -inf))))
+!(resetContinSubtreeCache)
 !(assertEqual
   (continScoreTree (mkTree (mkNode c_add) ((regressionFeatureTree) (regressionFeatureTree)))
     (mkITable ((2) (3)) (feature_name target)) squared_error 2e38)
   (mkCscore -1.0 2 (py-call (float inf)) 0.0 (py-call (float -inf))))
+!(resetContinSubtreeCache)
 !(assertEqual
   (continScoreTree (regressionFeatureTree)
     (mkITable ((2e38) (0)) (feature_name target)) abs_error 2e38)
   (mkCscore -1.9999999360571385e+38 1 1.9999999360571385e+38 0.0 (py-call (float -inf))))
 
+!(resetContinSubtreeCache)
 ;; Classic multiplies zero complexity by the rounded infinite coefficient, giving NaN.
 !(assertEqual
   (let (mkCscore $raw $cost $penalty $diversity $net)
@@ -146,16 +162,19 @@
                    ($b (mkContinOwner (mkNodeId (2)) (mkCTK $b 1)))))))
   (0 0 0 0))
 
+!(resetContinSubtreeCache)
 ;; The optimizer keeps infinite scores. Evaluation errors still receive the worst score.
 !(assertEqual
   (scoreMaterializedTree (regressionFeatureTree)
     (mkContinCtx (mkITable ((1e20 2) (0 3)) (feature_name target)) squared_error 0.5))
   (mkCscore (py-call (float -inf)) 1 0.5 0.0 (py-call (float -inf))))
+!(resetContinSubtreeCache)
 !(assertEqual
   (scoreMaterializedTree (mkTree (mkNode c_exp) ((regressionFeatureTree)))
     (mkContinCtx (mkITable ((1000) (0)) (feature_name target)) squared_error 0.0))
   (worstCscore))
 
+!(resetContinSubtreeCache)
 ;; Test the optimizer boundary with a decoded x+0. The scored tree reduces to x.
 (= (scoreTestRep)
    (representation (mkTree (mkNode c_add) ((regressionFeatureTree) (regressionConstant 0))) 1 2 2))

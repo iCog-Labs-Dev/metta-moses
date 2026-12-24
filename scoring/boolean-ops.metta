@@ -26,31 +26,19 @@
        (quote ($value ()))
        (if (== $value TRUE) True (if (== $value FALSE) False $value))))
 
-;; Omit a disabled knob from the expression.
-;; $tree -- Subtree hidden by the null knob.
+;; Convert the controlled subtree using the same Boolean leaf rules.
+;; $tree -- Controlled subtree or null vertex.
 ;; $knob -- Logical knob metadata.
 ;; $index -- Knob position in the instance.
-;; Returns: An empty expression.
-(= (booleanLeaf (mkKnob (mkNullVex $tree) $knob $index)) ())
+;; Returns: A wrapped subtree or an empty placeholder.
+(= (booleanLeaf (mkKnob $tree $knob $index)) (knobExp $tree booleanLeaf))
 
-;; Convert the subtree of an active logical knob.
-;; $node -- Root of the controlled subtree.
-;; $children -- Child trees of the controlled node.
-;; $knob -- Logical knob metadata.
-;; $index -- Knob position in the instance.
-;; Returns: The wrapped expression for the controlled subtree.
-(= (booleanLeaf (mkKnob (mkTree $node $children) $knob $index))
-   (preOrderExp (mkTree $node $children)))
-
-;; Boolean labels use the entire column of the fixed input table.
-;; $table -- Fixed Boolean input table.
-;; $label -- Input label to look up.
-;; $rows -- Full row count, unused for column lookup.
-;; Returns: The complete column or a missing-label error.
-(= (booleanValue $table $label $rows) (varColumn $table $label))
-
-;; Boolean operators receive every child column, including the empty AND and OR identities.
-;; $op -- Operator at the current node.
-;; $children -- Child expressions in tree order.
-;; Returns: mkEager for every Boolean operator.
-(= (booleanPolicy $op $children) mkEager)
+;; Evaluate a Boolean operator eagerly or read a label from the fixed table.
+;; $exp -- Wrapped operator or label.
+;; $context -- Full-table evaluation context.
+;; Returns: The Boolean column or a missing-label error.
+(= (booleanColumn $exp $context)
+   (case $exp
+     ((($op $children) (evalNode $op $children $context mkEager))
+      ($label (let (mkEvalContext $table $n $cache $eval) $context
+                (varColumn $table $label))))))

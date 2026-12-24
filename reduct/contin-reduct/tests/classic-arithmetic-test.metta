@@ -415,6 +415,7 @@
           ($inst (schemaDefaultInstance (continFieldSchema $rep)))
           ($batch (mkSInstSet ((mkSInst (mkPair $inst (worstCscore))))))
           ($context (mkContinCtx (mkITable ($xs (3 4) (1 2) (3 3)) (x z y target)) squared_error 0.5))
+          ($_resetColumns (resetContinSubtreeCache))
           ($scored (transform $batch $rep regression $context 0.0)))
      (demeToTrees $rep $scored regression $context)))
 
@@ -462,6 +463,7 @@
           ($tree (arithmeticTestTree (quote (c_add (c_mul (c_add (c_mul x 1) 0 (c_mul 0 x)) 1) 0))))
           ($rep (representation $tree 1 2 5))
           ($context (mkContinCtx (mkITable ($xs $targets) (x target)) squared_error $coefficient))
+          ($_resetColumns (resetContinSubtreeCache))
           ($id (mkDemeId (numStr 1)))
           ($space (createDemeSpace $rep $id))
           ($trits

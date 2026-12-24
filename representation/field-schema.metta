@@ -29,87 +29,24 @@
 (= (fieldIndex (mkField $i $card $def $owner $kind $offset $start $spec)) $i)
 
 ;; Determine the range of legal settings.
-;; $i -- Zero-based instance index.
-;; $card -- Number of legal settings.
-;; $def -- Default setting.
-;; $owner -- Knob identifier.
-;; $kind -- Discrete or continuous field.
-;; $offset -- Zero-based position in the slice.
-;; $start -- First index of the owning slice.
-;; $spec -- Continuous parameters or () for a discrete field.
-;; Returns: The cardinality.
 (= (fieldCardinality (mkField $i $card $def $owner $kind $offset $start $spec)) $card)
 
 ;; Read the initial setting of this coordinate.
-;; $i -- Zero-based instance index.
-;; $card -- Number of legal settings.
-;; $def -- Default setting.
-;; $owner -- Knob identifier.
-;; $kind -- Discrete or continuous field.
-;; $offset -- Zero-based position in the slice.
-;; $start -- First index of the owning slice.
-;; $spec -- Continuous parameters or () for a discrete field.
-;; Returns: The default setting.
 (= (fieldDefault (mkField $i $card $def $owner $kind $offset $start $spec)) $def)
 
 ;; Identify the knob that controls this coordinate.
-;; $i -- Zero-based instance index.
-;; $card -- Number of legal settings.
-;; $def -- Default setting.
-;; $owner -- Knob identifier.
-;; $kind -- Discrete or continuous field.
-;; $offset -- Zero-based position in the slice.
-;; $start -- First index of the owning slice.
-;; $spec -- Continuous parameters or () for a discrete field.
-;; Returns: The owner identifier.
 (= (fieldOwner (mkField $i $card $def $owner $kind $offset $start $spec)) $owner)
 
 ;; Distinguish a discrete choice from a trit in a continuous slice.
-;; $i -- Zero-based instance index.
-;; $card -- Number of legal settings.
-;; $def -- Default setting.
-;; $owner -- Knob identifier.
-;; $kind -- Discrete or continuous field.
-;; $offset -- Zero-based position in the slice.
-;; $start -- First index of the owning slice.
-;; $spec -- Continuous parameters or () for a discrete field.
-;; Returns: The field kind.
 (= (fieldKind (mkField $i $card $def $owner $kind $offset $start $spec)) $kind)
 
 ;; Locate this coordinate relative to the start of its slice.
-;; $i -- Zero-based instance index.
-;; $card -- Number of legal settings.
-;; $def -- Default setting.
-;; $owner -- Knob identifier.
-;; $kind -- Discrete or continuous field.
-;; $offset -- Zero-based position in the slice.
-;; $start -- First index of the owning slice.
-;; $spec -- Continuous parameters or () for a discrete field.
-;; Returns: The zero-based slice offset.
 (= (fieldOffset (mkField $i $card $def $owner $kind $offset $start $spec)) $offset)
 
 ;; Locate the start of the owning slice.
-;; $i -- Zero-based instance index.
-;; $card -- Number of legal settings.
-;; $def -- Default setting.
-;; $owner -- Knob identifier.
-;; $kind -- Discrete or continuous field.
-;; $offset -- Zero-based position in the slice.
-;; $start -- First index of the owning slice.
-;; $spec -- Continuous parameters or () for a discrete field.
-;; Returns: The first raw index.
 (= (fieldStart (mkField $i $card $def $owner $kind $offset $start $spec)) $start)
 
 ;; Read the search parameters for this coordinate.
-;; $i -- Zero-based instance index.
-;; $card -- Number of legal settings.
-;; $def -- Default setting.
-;; $owner -- Knob identifier.
-;; $kind -- Discrete or continuous field.
-;; $offset -- Zero-based position in the slice.
-;; $start -- First index of the owning slice.
-;; $spec -- Continuous parameters or () for a discrete field.
-;; Returns: The continuous specification or () for a discrete field.
 (= (fieldSpec (mkField $i $card $def $owner $kind $offset $start $spec)) $spec)
 
 ;; Count the coordinates in the owning slice. A discrete field occupies one coordinate.
@@ -141,7 +78,8 @@
 ;; $offset -- First trit offset to expand.
 ;; Returns: The remaining ternary fields in slice order.
 (= (continFieldSlice $owner $spec $start $offset)
-   (if (== $offset (getContinDepth $spec)) ()
+   (if (== $offset (getContinDepth $spec))
+       ()
        (cons (mkField (+ $start $offset) 3 0 $owner continuous $offset $start $spec)
              (continFieldSlice $owner $spec $start (+ $offset 1)))))
 
@@ -203,10 +141,12 @@
                    (let $depth (getContinDepth $spec)
                      (if (== (List.takeN $depth $fields) (continFieldSlice $owner $spec $index 0))
                          (areFieldRowsValid (List.drop $depth $fields) (+ $index $depth) (cons $owner $seen))
-                         False)) False))
+                         False))
+                False))
               (discrete (if (and (== $spec ()) (isDiscreteFieldValid $card $def))
                             (areFieldRowsValid $rest (+ $index 1) (cons $owner $seen)) False))
-              ($badKind False))) False))
+              ($badKind False)))
+        False))
       ($badRows False))))
 
 ;; Reject malformed field lists before checking their slices.
@@ -246,4 +186,7 @@
 ;; $map -- Discrete knob map.
 ;; Returns: The ordered field schema or mkCEvalError.
 (= (discreteFieldSchema $map)
-   (case $map (((mkDscMp $rows) (discreteSchemaRows $rows 0)) ($bad (mkCEvalError "InvalidRawFieldMap")))))
+   (case $map
+    (
+      ((mkDscMp $rows) (discreteSchemaRows $rows 0))
+      ($bad (mkCEvalError "InvalidRawFieldMap")))))

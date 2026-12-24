@@ -50,29 +50,10 @@
 ;; Returns: A wrapped Boolean expression.
 (= (preOrderExp $tree) (preOrderExp $tree booleanLeaf))
 
-;; Recurse only through operator nodes. Each domain handles its own leaves and placeholders.
-;; $tree -- Candidate subtree.
-;; $leaf -- Function that converts a terminal tree.
-;; Returns: A wrapped expression or a converted leaf.
-(= (preOrderExp $tree $leaf)
-   (case $tree
-     (((mkTree (mkNode $op) (cons $first $rest))
-       (let $args (childrenExp (cons $first $rest) $leaf)
-         ;; A bare operator would run before the child columns are available.
-         (quote ($op $args))))
-      ($terminal ($leaf $terminal)))))
-
 ;; Keep the Boolean entry point for callers that convert a list of subtrees.
 ;; $children -- Child trees in evaluation order.
 ;; Returns: The retained Boolean child expressions.
 (= (childrenExp $children) (childrenExp $children booleanLeaf))
-
-;; Drop empty knob placeholders while preserving the order of the remaining children.
-;; $children -- Child trees in evaluation order.
-;; $leaf -- Function that converts a terminal tree.
-;; Returns: The nonempty child expressions in tree order.
-(= (childrenExp $children $leaf)
-   (filter-atom (map-atom $children $child (preOrderExp $child $leaf)) $exp (!= $exp ())))
 
 ;; Find the column at the position of a label.
 ;; $columns -- Input values grouped by column.
@@ -124,7 +105,7 @@
 
 ;; A full table uses a row count. A selection keeps original row indices for cache keys.
 (: EvalContext Type)
-(: mkEvalContext (-> Atom Atom Atom Atom Atom EvalContext))
+(: mkEvalContext (-> Atom Atom Atom Atom EvalContext))
 (: RowSelection Type)
 (: mkRowSelection (-> Atom (List Number) RowSelection))
 
@@ -132,7 +113,7 @@
 (: EvalPolicy Type)
 (: mkEager EvalPolicy)
 (: mkFold (-> Atom Atom EvalPolicy))
-(: mkBinary (-> Atom EvalPolicy))
+(: mkFoldFirst (-> Atom EvalPolicy))
 (: mkConstant (-> Atom EvalPolicy))
 
 ;; Preserve the Boolean entry point and the cache keys for a fixed table.
@@ -141,61 +122,50 @@
 ;; $n -- Number of rows to produce.
 ;; Returns: The Boolean result column.
 (= (evalSubtree $exp $table $n)
-   (evalSubtree $exp (mkEvalContext $table $n &subtreeCache booleanValue booleanPolicy)))
+   (evalSubtree $exp (mkEvalContext $table $n &subtreeCache booleanColumn)))
 
-;; Evaluate a subtree for the requested rows. Full-table literals bypass the cache.
-;; $exp -- Expression for this subtree.
-;; $table -- Input table or single row of bindings.
-;; $rows -- Full row count or selected original indices.
-;; $cache -- Space for computed subtree columns.
-;; $leaf -- Function that reads a leaf column.
-;; $policy -- Function that selects the operator rule.
+;; Evaluate a column once for the requested rows. Full-table literals bypass the cache.
+;; $exp -- Wrapped subtree, label or literal.
+;; $context -- Table, row count or selected indices, cache and column evaluator.
 ;; Returns: The cached or computed column in the requested row order.
-(= (evalSubtree $exp (mkEvalContext $table $rows $cache $leaf $policy))
-   (if (== $rows ()) ()
-       (let $full (== (get-type $rows) Number)
+(= (evalSubtree $exp $context)
+   (let* (((mkEvalContext $table $rows $cache $columnEval) $context)
+          ($full (== (get-type $rows) Number)))
+     (if (== $rows ())
+         ()
          (if (and $full (== (get-metatype $exp) Grounded))
              (List.repeat $rows $exp)
              (let* (($key (if $full $exp (mkRowSelection $exp $rows)))
                     ($hit (collapse (match $cache (subtree $key $column) $column))))
                (if (== $hit ())
-                   (let* (($values (if (== (get-metatype $exp) Expression)
-                                       (evalNode $exp (mkEvalContext $table $rows $cache $leaf $policy))
-                                       ($leaf $table $exp $rows)))
+                   (let* (($values ($columnEval $exp $context))
                           ($_ (add-atom $cache (subtree $key $values))))
                      $values)
                    (car-atom $hit)))))))
 
-;; Ask the operator how to consume its children before evaluating any child.
-;; $op -- Operator at the current node.
-;; $children -- Operand expressions or a deferred error reason.
-;; $context -- Table, rows, cache and domain functions.
+;; Apply the chosen evaluation order. A fold can start with a constant or its first operand.
+;; $op -- Operator to dispatch through combineNode.
+;; $children -- Ordered operand expressions.
+;; $context -- Table, rows, cache and column evaluator.
+;; $policy -- Evaluation order or deferred result.
 ;; Returns: One result per requested row.
-(= (evalNode ($op $children) $context)
-   (let* (((mkEvalContext $table $rows $cache $leaf $policy) $context)
+(= (evalNode $op $children $context $policy)
+   (let* (((mkEvalContext $table $rows $cache $columnEval) $context)
           ($n (if (== (get-type $rows) Number) $rows (List.length $rows))))
-     (case ($policy $op $children)
-       ((mkEager (evalChildren $op $children $context $n))
+     (case $policy
+       ((mkEager
+         (let $columns (map-atom $children $child (evalSubtree $child $context))
+           (combineNode $op $columns $n)))
         ((mkConstant $value) (List.repeat $n $value))
         ((mkFold $initial $continue)
-         (evalFold $op $children $context (List.repeat $n $initial) $continue))
-        ((mkBinary $continue)
-         (let ($left $right) $children
-           (evalFold $op ($right) $context (evalSubtree $left $context) $continue)))))))
-
-;; Eager operators consume every child column in tree order.
-;; $op -- Operator at the current node.
-;; $children -- Operand expressions in tree order.
-;; $context -- Table, rows, cache and domain functions.
-;; $n -- Number of rows to produce.
-;; Returns: The combined result column.
-(= (evalChildren $op $children $context $n)
-   (let $columns (map-atom $children $child (evalSubtree $child $context))
-     (combineNode $op $columns $n)))
+          (evalFold $op $children $context (List.repeat $n $initial) $continue))
+        ((mkFoldFirst $continue)
+          (let (cons $first $rest) $children
+            (evalFold $op $rest $context (evalSubtree $first $context) $continue)))))))
 
 ;; Finish the fold when no operands remain.
 ;; $op -- Operator at the current node.
-;; $context -- Table, rows, cache and domain functions.
+;; $context -- Table, rows, cache and column evaluator.
 ;; $acc -- Current result for each selected row.
 ;; $continue -- Predicate that selects rows needing another operand.
 ;; Returns: The final accumulator column.
@@ -208,17 +178,17 @@
 ;; $table -- Input table or single row of bindings.
 ;; $rows -- Original indices of the selected rows.
 ;; $cache -- Space for computed subtree columns.
-;; $leaf -- Function that reads a leaf column.
-;; $policy -- Function that selects the operator rule.
+;; $columnEval -- Compute a column on a cache miss.
 ;; $acc -- Current result for each selected row.
 ;; $continue -- Predicate that selects rows needing another operand.
 ;; Returns: The updated results in the original selection order.
-(= (evalFold $op (cons $child $rest) (mkEvalContext $table $rows $cache $leaf $policy) $acc $continue)
+(= (evalFold $op (cons $child $rest) (mkEvalContext $table $rows $cache $columnEval) $acc $continue)
    (let $active (filter-atom (List.zip $rows $acc) ($i $result) ($continue $result))
-     (if (== $active ()) $acc
+     (if (== $active ())
+         $acc
          (let* (($indices (map-atom $active ($i $result) $i))
                 ($left (map-atom $active ($i $result) $result))
-                ($context (mkEvalContext $table $indices $cache $leaf $policy))
+                ($context (mkEvalContext $table $indices $cache $columnEval))
                 ($right (evalSubtree $child $context))
                 ($next (combineNode $op ($left $right) (List.length $indices)))
                 ($done (evalFold $op $rest $context $next $continue)))
