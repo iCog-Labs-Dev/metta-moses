@@ -36,3 +36,12 @@
    (let $demeNumbers (range 0 1 $nDeme)
      (map-atom $demeNumbers $x
        (actionRepresentationWithKnobs $tree $actions $perceptions 0))))
+
+;; Continuous demes share the same deterministic knob layout.
+;; $nDeme -- Number of demes to create.
+;; $tree -- Continuous exemplar tree.
+;; Returns: One representation per deme or mkCEvalError.
+(= (createRepresentation $nDeme $tree)
+   (case (representation $tree)
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      ($rep (List.generate $nDeme $rep)))))

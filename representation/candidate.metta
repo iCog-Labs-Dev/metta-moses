@@ -10,39 +10,57 @@
 ;; Helper function to extract tree from representation
 (= (getRepTree (mkRep $knobMapObj $tree)) $tree)
 
-;; Universal getCandidate that works for both boolean and action domains.
-;; Candidate finalization keeps strategy trees untouched. Action programs use
-;; static action reduction; all other candidates use boolean reduction.
+;; Extract the root operator that selects the discrete candidate reducer.
 (= (candidateRootSymbol $tree)
    (let $rootValue (getNodeValue $tree)
       (if (== (get-metatype $rootValue) Expression)
           (car-atom (cdr-atom $rootValue))
           $rootValue)))
 
+;; Apply the action or Boolean reducer to a discrete candidate.
 (= (finalizeCandidateTree $rootSymbol $candidate)
    (if (isActionOperator $rootSymbol)
        (cleanActionTree $candidate)
        (cleanTree $candidate)))
 
-;; Builds the program tree for one instance and caches it in &treeSpace by ($id $inst).
-(= (getCandidate $repObj $id $inst)
+;; Cache only successful candidates. Continuous trees bypass logical cleanup.
+;; $rep -- Representation to instantiate.
+;; $id -- Identifier used for the cache lookup.
+;; $inst -- Instance containing the knob settings.
+;; Returns: The candidate tree or mkCEvalError.
+(= (getCandidate $rep $id $inst)
    (case (match &treeSpace ($id $inst $tree) $tree)
-             (($tree $tree)
-             (Empty
-                (let*
-                    ( 
-                      ((mkRep $kmo $tr) $repObj)
-                      ;; ($_ (println! (Tree: (preOrder $tr))))
-                      ;; ($_ (println! (GetCandidateHelper: $inst $tr)))
-                      ($candidate (getCandidateHelper $inst $tr))
-                      ;; ($_ (println! (Found candidate: (preOrder $candidate))))
-                      ($rootSymbol (candidateRootSymbol $tr))
-                      ($finalTree (finalizeCandidateTree $rootSymbol $candidate))
+     (($tree $tree)
+      (Empty
+       (let $built (getCandidate $rep $inst)
+         (unify $built (mkCEvalError $reason)
+            $built
+            (let $_ (add-atom &treeSpace ($id $inst $built)) $built)))))))
 
-                      ($_ (add-atom &treeSpace ($id $inst $finalTree)))
-                      ;; ($_ (println! (Cleaned Tree: $cleanedTree)))
-                    )
-                    $finalTree)))))
+;; A standalone knob can start inside the full instance.
+;; $spec -- Continuous search parameters.
+;; $start -- First raw index of the knob.
+;; $inst -- Instance containing the knob settings.
+;; Returns: A numeric leaf or mkCEvalError.
+(= (getCandidate (mkTree (mkCTK $spec $start) ()) $inst)
+   (case (getContin $inst $spec $start)
+     (((mkCEvalOk $value) (mkTree (mkNode $value) ()))
+      ((mkCEvalError $reason) (mkCEvalError $reason)))))
+
+;; Dispatch on the map because a continuous tree can have a numeric root.
+;; $map -- Map of knobs and specifications.
+;; $tree -- Annotated tree to rebuild.
+;; $inst -- Instance containing the knob settings.
+;; Returns: The candidate tree or mkCEvalError.
+(= (getCandidate (mkRep $map $tree) $inst)
+   (case $map
+     (((mkKbMap (mkContinMp $entries))
+       (case (validatedContinTree (mkRep $map $tree))
+         (((mkCEvalError $reason) (mkCEvalError $reason))
+          ($checked (getContinCandidate $checked $inst)))))
+      ($other
+       (let $candidate (getCandidateHelper $inst $tree)
+         (finalizeCandidateTree (candidateRootSymbol $tree) $candidate))))))
 
 ;; getCandidateHelper builds the program tree of an instance from the knob tree.
 ;; ASK knob: setting 0 drops it. Default 0 selects perm (setting - 1);
@@ -85,6 +103,56 @@
                    (1 (mkTree $node $newChildren))
                    (2 (mkTree (mkNode NOT) ((mkTree $node $newChildren))))))))))
 
+;; Rebuild an ordinary node and omit children that the instance removes.
 (= (getCandidateHelper $inst (mkTree $node $children))
    (let $newChildren (map-atom $children $ch (getCandidateHelper $inst $ch))
         (mkTree $node (filter-atom $newChildren (!= ())))))
+
+;; Decode one instance of a tree from the builder or validatedContinTree.
+;; $tree -- Annotated tree with contiguous knob slices in traversal order.
+;; $instance -- Complete set of raw trits for this candidate.
+;; Returns: The candidate or a decoding error. Extra trits invalidate the instance.
+(= (getContinCandidate $tree $instance)
+   (case $instance
+     (((mkInst $values)
+       (if (isExpression $values)
+           (case (getCandidateHelper $tree $instance)
+             (((mkCandidateResult $candidate ()) $candidate)
+              ((mkCEvalError $reason) (mkCEvalError $reason))
+              ($extra (mkCEvalError "InvalidInstance"))))
+           (mkCEvalError "InvalidInstance")))
+      ($bad (mkCEvalError "InvalidInstance")))))
+
+(: CandidateResult Type)
+(: mkCandidateResult (-> Atom (List Number) CandidateResult))
+
+;; Consume a complete slice even when Stop ends the numeric calculation early.
+;; $spec -- Validated search parameters for this knob.
+;; $start -- Slice index already established by the tree layout.
+;; $values -- Trit suffix that starts at this knob.
+;; Returns: The decoded leaf and unused trits, or the first decoding error.
+(= (getCandidateHelper (mkTree (mkCTK $spec $start) ()) (mkInst $values))
+   (let ($slice $rest) (List.splitAt (getContinDepth $spec) $values)
+     (case (continStepper $spec $slice)
+       (((mkCEvalOk $value) (mkCandidateResult (mkTree (mkNode $value) ()) $rest))
+        ((mkCEvalError "NonFinite") (mkCEvalError "NonFinite"))
+        ($bad (mkCEvalError "InvalidInstance"))))))
+
+;; Pass the unused suffix from each child to its next sibling.
+;; $op -- Operator or feature to preserve.
+;; $children -- Annotated subtrees in evaluation order.
+;; $values -- Remaining trits at the start of this subtree.
+;; Returns: The rebuilt subtree and unused trits, or the first decoding error.
+(= (getCandidateHelper (mkTree (mkNode $op) $children) (mkInst $values))
+   (let $result
+     (foldl-atom $children (mkCandidateResult () $values) $state $child
+       (case $state
+         (((mkCEvalError $reason) $state)
+          ((mkCandidateResult $built $remaining)
+           (case (getCandidateHelper $child (mkInst $remaining))
+             (((mkCEvalError $failure) (mkCEvalError $failure))
+              ((mkCandidateResult $tree $next) (mkCandidateResult (cons $tree $built) $next))))))))
+     (case $result
+       (((mkCEvalError $reason) $result)
+        ((mkCandidateResult $reversed $rest)
+         (mkCandidateResult (mkTree (mkNode $op) (reverse $reversed)) $rest))))))

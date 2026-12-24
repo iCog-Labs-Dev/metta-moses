@@ -83,26 +83,22 @@
                (evalActionNode $exp () $world))
            (evalActionNode $exp () $world))))
 
-;; actionExp: Tree -> wrapped executable shape; the action analog of
-;; preOrderExp (scoring/boolean-ops), same clause structure
-;; including the mkKnob/mkNullVex passthroughs. Every node and every symbol
-;; leaf becomes (op (children)) -- uniform dispatch; only grounded literals
-;; (True/False, numbers such as repeat_n's count) stay bare. Emissions are
-;; quote-protected as in preOrderExp -- REQUIRED here: every operator symbol
-;; heads a bare clause (scoring/action-ops), so an unquoted ($r $children)
-;; emission in this evaluated body position would fire it.
-(= (actionExp (mkTree (mkNode $r) ()))
-   (if (== (get-metatype $r) Grounded)
-       (if (isActionGroundLiteral $r) $r (quote ($r ())))
-       (quote ($r ()))))
-(= (actionExp (mkKnob (mkNullVex $tree) $lsk $i)) ())
-(= (actionExp (mkKnob (mkTree $node $children) $lsk $i))
-   (actionExp (mkTree $node $children)))
-(= (actionExp (mkTree (mkNode $r) (cons $x $xs)))
-   (let $childrenExp (actionChildrenExp (cons $x $xs))
-        (quote ($r $childrenExp))))
+;; Wrap the candidate without executing actions or changing the world.
+;; $tree -- Candidate action tree.
+;; Returns: The expression for evalAction.
+(= (actionExp $tree) (preOrderExp $tree actionLeaf))
 
-;; actionChildrenExp: actionExp over child Trees, dropping empty knob
-;; passthroughs (mirrors childrenExp in boolean-ops).
-(= (actionChildrenExp $children)
-   (filter-atom (map-atom $children $c (actionExp $c)) $x (!= $x ())))
+;; Keep constants bare and quote live action heads until evalAction dispatches them.
+;; $value -- Action, perception or literal parameter.
+;; Returns: The literal or an action with no arguments.
+(= (actionLeaf (mkTree (mkNode $value) ()))
+   (if (== (get-metatype $value) Grounded)
+       (if (isActionGroundLiteral $value) $value (quote ($value ())))
+       (quote ($value ()))))
+
+;; Convert the controlled subtree using the same action leaf rules.
+;; $tree -- Controlled subtree or null vertex.
+;; $knob -- Action knob metadata.
+;; $index -- Knob position in the instance.
+;; Returns: A wrapped subtree or an empty placeholder.
+(= (actionLeaf (mkKnob $tree $knob $index)) (knobExp $tree actionLeaf))
