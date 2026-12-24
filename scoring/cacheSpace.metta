@@ -54,6 +54,6 @@
 ;; table in the same process (e.g. a test file exercising two tables).
 (= (resetSubtreeCache) (emptySpace &subtreeCache))
 
-;; Forget the numeric feature table and its cached row selections at a run boundary.
+;; Clear numeric columns before a new run or a direct switch to another feature table.
 ;; Returns: The removal results, which callers ignore.
 (= (resetContinSubtreeCache) (emptySpace &continSubtreeCache))

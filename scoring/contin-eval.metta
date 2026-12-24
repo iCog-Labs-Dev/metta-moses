@@ -36,6 +36,7 @@
        (mkCEvalError "InvalidEnvironment")))
 
 ;; Reuse cached columns across candidates on a validated feature table.
+;; Outside runMoses, call resetContinSubtreeCache before switching tables.
 ;; $tree -- Continuous candidate tree.
 ;; $table -- Fixed feature table for scoring.
 ;; $n -- Number of input rows.
@@ -55,16 +56,12 @@
        (if (== $label $key) ($value) (varColumn (mkBindings $rest) $label)))
       ($bad (mkCEvalError "InvalidEnvironment")))))
 
-;; Direct scoring calls can switch tables outside runMoses. Store the table once per cache.
+;; Use the run's subtree cache for the selected rows of one fixed table.
 ;; $table -- Fixed feature table for scoring.
 ;; $rows -- Original row indices to evaluate.
 ;; Returns: The context for evaluating selected numeric rows.
 (= (continContext $table $rows)
-   (let $_ (if (== (collapse (match &continSubtreeCache (continTable $table) True)) ())
-               (let $_clear (resetContinSubtreeCache)
-                 (add-atom &continSubtreeCache (continTable $table)))
-               True)
-     (mkEvalContext $table $rows &continSubtreeCache continColumn)))
+   (mkEvalContext $table $rows &continSubtreeCache continColumn))
 
 ;; Evaluate a numeric expression only for active rows. Skipped cells cannot raise errors.
 ;; $exp -- Wrapped operator, deferred error, numeric literal or label.
