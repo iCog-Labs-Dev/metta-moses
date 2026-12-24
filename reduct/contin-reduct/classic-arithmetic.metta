@@ -20,7 +20,7 @@
 (= (continReduce $tree $labels $division)
    (if (isContinTreeWellFormed $tree)
        (if (if (areContinLabelsValid $labels ()) (hasDeclaredInputs $tree $labels) False)
-           (continReduction $tree (continReductionRules $labels $division (param ignoreOps)))
+           (continReduction $tree (continReductionRules $labels $division (continIgnoreOps)))
            (mkCEvalError "InvalidClassicContinLabels"))
        (mkCEvalError "InvalidMaterializedTree")))
 

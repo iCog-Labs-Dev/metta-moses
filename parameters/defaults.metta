@@ -94,6 +94,9 @@
 ;; Continuous reduction uses c_div, c_exp, c_log and c_sin to select the classic rewrites.
 !(add-atom &params (ignoreOps ()))
 
+;; Classic problem-params.cc:288 defaults to nonlinear regression.
+!(add-atom &params (linearRegression False))
+
 ;; Classic representation.cc sets the step and expansion. problem-params.cc sets the depth.
 !(add-atom &params (continStepSize 1.0))
 !(add-atom &params (continExpansion 2.0))
