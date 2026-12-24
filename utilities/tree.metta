@@ -42,6 +42,34 @@
          $exp)
 )
 
+;; Recurse only through operator nodes. Each domain handles its own leaves and placeholders.
+;; $tree -- Candidate subtree.
+;; $leaf -- Function that converts a terminal tree.
+;; Returns: A wrapped expression or a converted leaf.
+(= (preOrderExp $tree $leaf)
+   (case $tree
+     (((mkTree (mkNode $op) (cons $first $rest))
+       (let $args (childrenExp (cons $first $rest) $leaf)
+         ;; A bare operator would run before the child columns are available.
+         (quote ($op $args))))
+      ($terminal ($leaf $terminal)))))
+
+;; Drop empty knob placeholders while preserving the order of the remaining children.
+;; $children -- Child trees in evaluation order.
+;; $leaf -- Function that converts a terminal tree.
+;; Returns: The nonempty child expressions in tree order.
+(= (childrenExp $children $leaf)
+   (filter-atom (map-atom $children $child (preOrderExp $child $leaf)) $exp (!= $exp ())))
+
+;; Omit disabled Boolean and action knobs. Continuous trees reject unresolved knobs.
+;; $subtree -- Controlled tree or null vertex.
+;; $leaf -- Converter for the current domain.
+;; Returns: A wrapped subtree or an empty placeholder.
+(= (knobExp $subtree $leaf)
+   (case $subtree
+     (((mkNullVex $hidden) ())
+      ((mkTree $node $children) (preOrderExp $subtree $leaf)))))
+
 (= (preOrderDebug (mkTree (mkNode $r) ())) (if (once (is-member $r (quote (AND OR)))) (quote ($r)) $r))
 (= (preOrderDebug (mkNullVex $knobs))
    (let*

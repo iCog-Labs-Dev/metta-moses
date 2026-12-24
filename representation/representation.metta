@@ -127,3 +127,21 @@
                   ($discMap (mkDscMp $dscMp))
                )
                (mkRep (mkKbMap $discMap) $updatedTree)))
+
+;; Build the continuous representation with the configured search parameters.
+;; $tree -- Continuous exemplar tree.
+;; Returns: The annotated representation or mkCEvalError.
+(= (representation $tree)
+   (representation $tree (param continStepSize) (param continExpansion) (param continDepth)))
+
+;; Pair each knob owner with its specification and keep the annotated tree in the representation.
+;; $tree -- Continuous exemplar tree.
+;; $step -- Initial step size.
+;; $exp -- Step multiplier before the first reversal.
+;; $depth -- Number of trits per knob.
+;; Returns: The annotated representation or mkCEvalError.
+(= (representation $tree $step $exp $depth)
+   (case (buildKnobs $tree $step $exp $depth)
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      ((mkContinBuild $built $owners $end)
+       (mkRep (mkKbMap (mkContinMp (pairKnobWithSpec $owners))) $built)))))

@@ -30,3 +30,14 @@
           ($finalTree $updatedMMap))
         ;; Not an action root, so the 5-arity action guard does not fire.
         (buildKnobs (mkTree (mkNode $rootOp) $children) $mmp $argLabels True $ignoreOps)))
+
+;; Validate the continuous settings before walking the exemplar.
+;; $tree -- Continuous exemplar tree.
+;; $step -- Initial step size.
+;; $exp -- Step multiplier before the first reversal.
+;; $depth -- Number of trits per knob.
+;; Returns: The annotated tree, owners and next free index, or mkCEvalError.
+(= (buildKnobs $tree $step $exp $depth)
+   (if (isContinSpecValid (mkContinSpec 0 $step $exp $depth))
+       (buildContin $tree () 0 $step $exp $depth)
+       (mkCEvalError "InvalidContinSpec")))
