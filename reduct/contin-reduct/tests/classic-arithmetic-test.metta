@@ -551,7 +551,7 @@
 
 ;; MOSES f88ccd327, contin_reduction.cc:74–117. Ignore a rewrite, but still fold closed constants.
 ;; Save the caller's configuration so later tests use the original rules.
-!(bind! &savedContinIgnoreOps (param ignoreOps))
+!(change-state! &savedContinIgnoreOps (param ignoreOps))
 !(set-param ignoreOps (quote (c_div)))
 !(assertEqual (arithmeticTestReduce (quote (c_div x 2))) (arithmeticTestTree (quote (c_div x 2))))
 !(assertEqual (arithmeticTestReduce (quote (c_div x x))) (arithmeticTestTree (quote (c_div x x))))
@@ -592,5 +592,5 @@
 !(set-param ignoreOps (quote (c_sin c_div c_exp c_log)))
 !(assertEqual (arithmeticTestReduce (quote (c_add 0 (c_mul 1 x)))) (continLeafTree x))
 !(assertEqual (arithmeticTestReduce (quote (c_div x 2))) (arithmeticTestTree (quote (c_div x 2))))
-!(set-param ignoreOps &savedContinIgnoreOps)
+!(set-param ignoreOps (get-state &savedContinIgnoreOps))
 !(assertEqual (arithmeticTestReduce (quote (c_div x 2))) (arithmeticTestTree (quote (c_mul 0.5 x))))

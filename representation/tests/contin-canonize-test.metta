@@ -12,8 +12,8 @@
 
 ;; Classic build_knobs.cc:704–1009, measured with representation::exemplar at f88ccd327.
 ;; Linear regression adds a bias, a scale and one inactive coefficient per input.
-!(bind! &savedLinearRegression (param linearRegression))
-!(bind! &savedCanonIgnoreOps (param ignoreOps))
+!(change-state! &savedLinearRegression (param linearRegression))
+!(change-state! &savedCanonIgnoreOps (param ignoreOps))
 !(set-param linearRegression True)
 !(assertEqual (continCanonize (continLeafTree 0) (x y))
    (canonTestTree (quote (c_add (c_mul (c_add 0.0 (c_mul 0.0 x) (c_mul 0.0 y)) 1.0) 0.0))))
@@ -118,5 +118,5 @@
 !(assertEqual (continCanonize (canonTestTree (quote (c_add x (c_div y)))) (x y)) (mkCEvalError "InvalidTree"))
 !(assertEqual (continCanonize (canonTestTree (quote (c_sin x y))) (x y)) (mkCEvalError "InvalidTree"))
 !(assertEqual (continCanonize bad (x)) (mkCEvalError "InvalidTree"))
-!(set-param linearRegression &savedLinearRegression)
-!(set-param ignoreOps &savedCanonIgnoreOps)
+!(set-param linearRegression (get-state &savedLinearRegression))
+!(set-param ignoreOps (get-state &savedCanonIgnoreOps))
