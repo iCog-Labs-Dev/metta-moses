@@ -230,22 +230,33 @@
        $cachedScore
        (cachedScoreForTree $tree $rest)))
 
+;; Prepare a regression table at run entry or before scoring a standalone batch.
+;; $context -- Scoring context for any domain.
+;; Returns: The context with prepared regression data, or the original context for other domains.
+(= (prepareScoringContext $context)
+   (case $context
+     (((mkContinCtx (mkITable $columns $labels) $loss $coefficient)
+       (mkContinCtx (prepareContinTable (mkITable $columns $labels)) $loss $coefficient))
+      ($other $context))))
+
 ;; Decode each candidate with the feature order used by its scorer.
 ;; $rep -- Representation for the current deme.
 ;; $id -- Deme identifier for discrete candidates.
 ;; $inst -- Raw knob settings.
-;; $context -- Scoring context with the target column last for regression.
+;; $context -- Scoring context with raw or prepared regression data.
 ;; Returns: The candidate for both the score cache and the scorer, or a tagged error.
 (= (materializeCandidateForContext $rep $id $inst $context)
    (case $context
      (((mkContinCtx $table $loss $coefficient)
+       ;; A standalone reconstruction needs only the feature labels. Leave cell checks to scoring.
        (case $table
-         (((mkITable $columns $labels)
+         (((mkContinData (mkITable $columns $labels) $targets $rows)
+           (finalizeContinCandidate (getRepTree $rep) $inst $labels))
+          ((mkITable $columns $labels)
            (if (and (isExpression $labels) (!= $labels ()))
-               ;; The builder established the knob layout before the optimizer received this deme.
                (finalizeContinCandidate (getRepTree $rep) $inst (List.takeN (- (size-atom $labels) 1) $labels))
                (mkCEvalError "InvalidTable")))
-          ((mkCEvalError $reason) (mkCEvalError $reason))
+          ((mkCEvalError $reason) $table)
           ($bad (mkCEvalError "InvalidTable")))))
       ;; Action knobs live in the representation even after treeSpace has been cleared.
       ((mkActionScoreContext $ratio $trials) (getCandidateHelper $inst (getRepTree $rep)))
@@ -269,7 +280,7 @@
 
 ;; Score a finalized continuous tree in the same context used by the candidate cache.
 ;; $tree -- Reduced candidate or a tagged construction error.
-;; $table -- Numeric table including targets.
+;; $table -- Raw or prepared regression data.
 ;; $loss -- Regression loss.
 ;; $coefficient -- Complexity cost per unit.
 ;; Returns: A composite score or worstCscore.
@@ -354,8 +365,9 @@
 
 ;; Seed local deduplication from attached scores, score every unresolved row at
 ;; most once, and return the exact number of newly invoked scorers.
-(= (scoreNewInstancesCounted $instances $rep $id $context)
+(= (scoreNewInstancesCounted $instances $rep $id $scoringContext)
    (let* (
+          ($context (prepareScoringContext $scoringContext))
           ($initialCache
             (seedTreeScoreCache $instances $rep $id $context ()))
           (($scored $count $finalCache)
@@ -375,8 +387,9 @@
 ;; that can need work. This avoids rematerializing an ever-growing deme twice
 ;; on every hill-climbing iteration.
 (= (transformAppendedIncremental
-      (mkSInstSet $instances) $prefixSize $rep $id $context)
+      (mkSInstSet $instances) $prefixSize $rep $id $scoringContext)
    (let* (
+          ($context (prepareScoringContext $scoringContext))
           ($prefix (List.takeN $prefixSize $instances))
           ($suffix (List.drop $prefixSize $instances))
           (($scoredSuffix $count $finalCache)
@@ -414,7 +427,7 @@
           ($id (getDemeId $demeSpace))
           ($instances (getDemeInstances $demeSpace))
          )
-     (seedTreeScoreCache $instances $rep $id $context ())))
+     (seedTreeScoreCache $instances $rep $id (prepareScoringContext $context) ())))
 ;; crossover for feature selection
 ;; (: crossoverFs (-> Number Number Number Number Instance DemeSpace ((InstanceSet $a) Number)))
 (= (crossoverFs $size $nNewInstances $sampleStart $sampleSize $centerInst $demeSpace)

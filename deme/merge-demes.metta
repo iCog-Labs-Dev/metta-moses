@@ -161,7 +161,7 @@
 (= (demeToTrees $rep (mkSInstSet $instances) $demeId $scoringContext)
    (let $context (case $scoringContext
                    (((mkActionCtx $trials) (mkActionCtx $trials 0 0))
-                    ($other $scoringContext)))
+                    ($other (prepareScoringContext $scoringContext))))
      (reverse
        (foldl-atom $instances () $trees $si
          (let $score (getSInstScore $si)

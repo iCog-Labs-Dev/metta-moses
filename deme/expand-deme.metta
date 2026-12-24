@@ -264,7 +264,7 @@
           ($_domainReset (resetDomainRunCaches $context))
           ($initialEvaluations (initialEvaluationCount $context))
          )
-     (runMosesCounted $maxGen $maxScore $metaPop $nExpansion $nDeme $context $optimize
+     (runMosesCounted $maxGen $maxScore $metaPop $nExpansion $nDeme (prepareScoringContext $context) $optimize
                       () $initialEvaluations)))
 
 (= (runMosesCounted $maxGen $maxScore $metaPop $nExpansion $nDeme $context $optimize $visits $cumulativeEvaluations)

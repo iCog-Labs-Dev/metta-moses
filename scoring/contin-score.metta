@@ -12,10 +12,12 @@
 ;; A context keeps the table, loss and coefficient together in the shared score cache.
 (: ContinCtx Type)
 (: mkContinCtx (-> Atom Atom Number ContinCtx))
+(: ContinData Type)
+(: mkContinData (-> Atom Atom Number ContinData))
 
 ;; Score a regression tree without returning its row vector.
 ;; $tree -- Candidate expression tree.
-;; $table -- Numeric table with its target last, or a loader error.
+;; $table -- Raw or prepared regression data, or a loader error.
 ;; $loss -- squared_error or abs_error.
 ;; $coefficient -- Complexity penalty per unit.
 ;; Returns: The composite score or the first error.
@@ -26,7 +28,7 @@
 
 ;; Apply the complexity penalty once after scoring the rows (behave_cscore.cc:87-97).
 ;; $tree -- Materialized candidate.
-;; $table -- Numeric table with its target last, or a loader error.
+;; $table -- Raw or prepared regression data, or a loader error.
 ;; $loss -- squared_error or abs_error.
 ;; $coefficient -- Complexity penalty per unit.
 ;; Returns: The composite and behavioral scores or a tagged error.
@@ -41,15 +43,13 @@
          (mkContinScore (mkCscore $raw $cost $penalty 0.0 $net) (mkBScore $rows))))
       ($error $error))))
 
-;; Evaluate the feature columns once. Merge needs only the behavioral score.
-;; $tree -- Materialized candidate.
-;; $table -- Numeric table with its target last, or a loader error.
-;; $loss -- squared_error or abs_error.
-;; $coefficient -- Nonnegative multiplier in the scoring context.
-;; Returns: The raw total and ordered row scores, or the first error.
-(= (continBscore $tree (mkContinCtx $table $loss $coefficient))
+;; Split the fixed table once, as classic contin_bscore stores its inputs and targets separately.
+;; $table -- Raw table with the target last, prepared data or a loader error.
+;; Returns: Validated features, targets and row count, or the first table error.
+(= (prepareContinTable $table)
    (case $table
-     (((mkCEvalError $reason) $table)
+     (((mkContinData $features $targets $rows) $table)
+      ((mkCEvalError $reason) $table)
       ((mkITable (cons $first $rest) $labels)
        (let* (($inputs (List.length $rest))
               ($rows (List.checkedLength $first))
@@ -60,16 +60,28 @@
                             (if $ok (isFiniteNumericColumn $column $rows) False))
                           False)))
          (if $valid
-             (if (and (List.contains $loss (squared_error abs_error))
-                      (if (isFiniteNumber $coefficient) (>= $coefficient 0) False))
-                 (if (isContinTreeWellFormed $tree)
-                     (let* (($features (mkITable (List.takeN $inputs $columns) (List.takeN $inputs $labels)))
-                            ($predictions (evalContinTable $tree $features $rows)))
-                       (scoreRegressionRows $predictions (index-atom $columns $inputs) $loss 0.0 ()))
-                     (mkCEvalError "InvalidTree"))
-                 (mkCEvalError "InvalidContext"))
+             (mkContinData (mkITable (List.takeN $inputs $columns) (List.takeN $inputs $labels))
+                           (index-atom $columns $inputs) $rows)
              (mkCEvalError "InvalidTable"))))
       ($bad (mkCEvalError "InvalidTable")))))
+
+;; Score one candidate against the run's prepared table. Standalone calls can supply a raw table.
+;; $tree -- Materialized candidate.
+;; $table -- Regression data or a loader error.
+;; $loss -- squared_error or abs_error.
+;; $coefficient -- Nonnegative multiplier in the scoring context.
+;; Returns: The raw total and ordered row scores, or the first error.
+(= (continBscore $tree (mkContinCtx $table $loss $coefficient))
+   (case (prepareContinTable $table)
+     (((mkContinData $features $targets $rows)
+       (if (and (List.contains $loss (squared_error abs_error))
+                (if (isFiniteNumber $coefficient) (>= $coefficient 0) False))
+           (if (isContinTreeWellFormed $tree)
+               (let $predictions (evalContinTable $tree $features $rows)
+                 (scoreRegressionRows $predictions $targets $loss 0.0 ()))
+               (mkCEvalError "InvalidTree"))
+           (mkCEvalError "InvalidContext")))
+      ($error $error))))
 
 ;; Check each column before the evaluator indexes it.
 ;; $column -- Candidate list of numeric values.

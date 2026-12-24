@@ -51,9 +51,10 @@
                         (
                           ;; Finalize each continuous candidate before scoring, as in the counted path.
                           ((mkContinCtx $table $loss $coefficient)
-                           (map-atom $instList $inst
-                             (let $tree (materializeCandidateForContext $rep $id $inst $scoringContext)
-                               (mkSInst (mkPair $inst (scoreMaterializedTree $tree $scoringContext))))))
+                           (let $context (prepareScoringContext $scoringContext)
+                             (map-atom $instList $inst
+                               (let $tree (materializeCandidateForContext $rep $id $inst $context)
+                                 (mkSInst (mkPair $inst (scoreMaterializedTree $tree $context)))))))
                           ((mkActionCtx $nTrials $complexityRatio $targetScore) (applyActionBasedScore $rep $id $instList $nTrials $complexityRatio ()))
                           ((mkActionCtx $nTrials) (applyActionBasedScore $rep $id $instList $nTrials $complexityRatio ()))
                           (($complexityRatio $nTrials) (applyActionBasedScore $rep $id $instList $nTrials $complexityRatio ()))

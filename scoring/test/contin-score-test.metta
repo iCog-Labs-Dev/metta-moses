@@ -255,3 +255,23 @@
          ($_reset (resetCandidateScoreCache)))
     ($count $extra $cached))
   (1 0 (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (mkCscore -5.0 1 0.5 0.0 -5.5)))))))
+
+;; A counted batch shares the prepared feature table and targets with the merge.
+;; Classic contin_bscore stores these separately (bscores.h).
+!(assertEqual
+   (let* (($_clear (resetCandidateScoreCache))
+          ($batch (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (worstCscore))))))
+          (($scored $count) (transformIncremental $batch (scoreTestRep) regression (scoreTestContext)))
+          ($prepared (mkContinCtx (mkContinData (mkITable ((2.0 5.0)) (feature_name)) (3.0 3.0) 2) squared_error 0.5))
+          ($cached (cachedCandidateScore $prepared (regressionFeatureTree)))
+          ($trees (demeToTrees (scoreTestRep) $scored regression $prepared))
+          ($_reset (resetCandidateScoreCache)))
+     ($count $cached $trees))
+   (1 (mkCscore -5.0 1 0.5 0.0 -5.5)
+      ((mkExemplar (regressionFeatureTree) regression (mkCscore -5.0 1 0.5 0.0 -5.5) (mkBScore (-1.0 -4.0))))))
+
+;; With no features, the target column still determines the number of rows.
+!(assertEqual (prepareContinTable (mkITable ((3 3)) (target)))
+              (mkContinData (mkITable () ()) (3 3) 2))
+;; Reject a bad target before evaluating even a constant candidate.
+!(assertEqual (prepareContinTable (mkITable ((1 2) (3 bad)) (x target))) (mkCEvalError "InvalidTable"))
