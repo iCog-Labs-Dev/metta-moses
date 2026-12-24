@@ -67,3 +67,31 @@
    (case $term
      (((mkTree (mkNode c_mul) $children) $children)
       ($other ($term)))))
+
+;; Split operands with CogUtil's two-ended swaps. A stable filter would change the tree order.
+;; $keep -- Predicate for the first group.
+;; $terms -- Remaining operands.
+;; Returns: Both groups in classic partition order.
+(= (partitionOperands $keep $terms)
+   (case $terms
+     ((() (() ()))
+      ((cons $first $rest)
+       (if ($keep $first)
+           (let ($left $right) (partitionOperands $keep $rest)
+             ((cons $first $left) $right))
+           (partitionOperandsFromEnd $keep $first (reverse $rest) ()))))))
+
+;; Swap the first rejected operand with the last accepted one.
+;; $keep -- Predicate for the first group.
+;; $first -- Rejected operand at the front.
+;; $reversed -- Remaining operands in reverse order.
+;; $suffix -- Rejected operands already placed at the end.
+;; Returns: Both groups after this swap and the remaining partition steps.
+(= (partitionOperandsFromEnd $keep $first $reversed $suffix)
+   (case $reversed
+     ((() (() (cons $first $suffix)))
+      ((cons $last $rest)
+       (if ($keep $last)
+           (let ($left $right) (partitionOperands $keep (reverse $rest))
+             ((cons $last $left) (List.concat $right (cons $first $suffix))))
+           (partitionOperandsFromEnd $keep $first $rest (cons $last $suffix)))))))

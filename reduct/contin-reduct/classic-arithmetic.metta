@@ -204,39 +204,13 @@
 ;; Returns: The reordered tree with the folded constant at the end.
 ;; Example -- (c_add 2 x 3) -> (c_add x 5.0)
 (= (evalConstants $operator $children)
-   (let* (($partitioned (partitionNumericLeaves $children))
-          ($constants (filter-atom $partitioned $child (isContinConstant $child)))
-          ($count (List.length $constants))
-          ($tree (mkTree (mkNode $operator) $partitioned)))
-     (if (or (> $count 1) (and (== $count 1) (hasOneAtom $partitioned)))
-         (let* (($folded (evalConstants (mkTree (mkNode $operator) $constants)))
-                ($others (List.drop $count $partitioned)))
+   (let* ((($constants $others) (partitionOperands isContinConstant $children))
+          ($count (List.length $constants)))
+     (if (or (> $count 1) (and (== $count 1) (hasOneAtom $children)))
+         (let $folded (evalConstants (mkTree (mkNode $operator) $constants))
            (if (== $others ()) $folded
                (mkTree (mkNode $operator) (List.concat $others ($folded)))))
-         $tree)))
-
-;; Move numeric leaves to the front using the classic two-ended partition.
-;; $children -- Remaining operands.
-;; Returns: Constants followed by symbolic operands in CogUtil partition order.
-(= (partitionNumericLeaves $children)
-   (case $children
-     ((() ())
-      ((cons $first $rest)
-       (if (isContinConstant $first) (cons $first (partitionNumericLeaves $rest))
-           (partitionNumericLeavesFromEnd $first (reverse $rest) ()))))))
-
-;; Swap the first nonconstant with the last constant that has yet to move.
-;; $first -- First nonconstant operand.
-;; $reversed -- Unprocessed operands in reverse order.
-;; $suffix -- Nonconstant operands already placed at the end.
-;; Returns: The partition after swapping the next constant into the first position.
-(= (partitionNumericLeavesFromEnd $first $reversed $suffix)
-   (case $reversed
-     ((() (cons $first $suffix))
-      ((cons $last $rest)
-       (if (isContinConstant $last)
-           (List.concat (cons $last (partitionNumericLeaves (reverse $rest))) (cons $first $suffix))
-           (partitionNumericLeavesFromEnd $first $rest (cons $last $suffix)))))))
+         (mkTree (mkNode $operator) (List.concat $constants $others)))))
 
 ;; Extract one factor shared by numerators, including ordinary product terms (contin_rules.cc:301–455).
 ;; $terms -- Addends in traversal order.
