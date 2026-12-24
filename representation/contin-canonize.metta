@@ -33,13 +33,17 @@
    (if (isContinExemplar $tree $labels)
        (let* (($ignored (continIgnoreOps))
               ($features (filter-atom $labels $label (operatorAllowed $label $ignored)))
-              ($functions (filter-atom (quote (c_sin c_log c_exp)) $op (operatorAllowed $op $ignored)))
+              ($functions (filter-atom (continUnaryOps) $op (operatorAllowed $op $ignored)))
               ($terms (map-atom $features $label (multAdd (continLeafTree $label))))
               ($args (mkTree (mkNode c_add) $terms))
               ($unary (map-atom $functions $op (multAdd (mkTree (mkNode $op) ($args)))))
               ($settings ((param linearRegression) (List.concat $unary $terms))))
          (continCanonize $tree $settings (operatorAllowed c_div $ignored)))
        (mkCEvalError "InvalidTree")))
+
+;; Quote the arithmetic heads to keep them as data. Only new terms use the ignore list.
+;; Returns: Unary operators in classic rec_canonize order.
+(= (continUnaryOps) (quote (c_sin c_log c_exp)))
 
 ;; Add an inactive term. Its leading zero becomes a knob and short-circuits the initial evaluation.
 ;; $tree -- Feature or unary function to introduce.
@@ -107,7 +111,7 @@
               ($scaled (map-atom $terms $term (canonizeSummand $term $settings))))
          (mkTree (mkNode c_add) (List.concat $scaled $basis))))
       ((mkTree (mkNode $op) ($arg))
-       (if (List.contains $op (quote (c_sin c_log c_exp)))
+       (if (List.contains $op (continUnaryOps))
            (mkTree (mkNode $op) ((linearCanonize $arg $settings))) $tree))
       ($other $tree))))
 
