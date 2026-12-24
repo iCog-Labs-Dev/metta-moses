@@ -123,6 +123,7 @@
 !(import! &self reduct/contin-reduct/classic-arithmetic)
 !(import! &self reduct/contin-reduct/contin-reduction)
 !(import! &self scoring/contin-score)
+!(import! &self representation/contin-canonize)
 
 ;; ---- Action fitness packages ----
 ;; ttt-action-registration DEFINES the tic-tac-toe fitness functions
