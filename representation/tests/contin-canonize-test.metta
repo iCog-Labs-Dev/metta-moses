@@ -49,6 +49,26 @@
     (getCandidate $rep $inst))
   (canonTestTree (quote (c_add (c_mul (c_add 0.0 (c_mul 0.0 y) (c_mul 0.0 x)) 1.0) 0.0))))
 
+;; For x + 0, move one knob Right and keep the other four at Stop.
+;; Classic f88ccd327 gives these candidates at offsets 0, 10, 15, 5 and 20 respectively.
+;; MeTTa keeps the numeric leaves in tree order. See representation/continuous-knobs.md.
+!(assertEqual
+   (let* (($tree (continCanonize (canonTestTree (quote (c_add x 0))) (x)))
+          ($rep (representation $tree 1.0 2.0 5))
+          ((mkInst $stops) (schemaDefaultInstance (continFieldSchema $rep))))
+     (map-atom (0 5 10 15 20) $start
+       (finalizeContinCandidate $rep (mkInst (List.replaceAt $stops $start 2)) (x))))
+   (map-atom (quote ((c_mul 2.0 x) (c_add 1.0 x) (c_add x x) (c_mul 2.0 x) (c_add 1.0 x)))
+             $expr (canonTestTree $expr)))
+
+;; Standalone labels, invalid tables and undeclared inputs fail at their respective boundaries.
+!(assertEqual (createRepresentation 1 (continLeafTree x) (x x))
+              (mkCEvalError "InvalidClassicContinLabels"))
+!(assertEqual (createRepresentation 1 (continLeafTree x) (prepareContinTable (mkITable ((1) (3)) (x x))))
+              (mkCEvalError "InvalidTable"))
+!(assertEqual (createRepresentation 1 (continLeafTree target) (prepareContinTable (mkITable ((1) (3)) (x target))))
+              (mkCEvalError "InvalidTree"))
+
 ;; Rebuild the original port's affine and nonlinear fixtures at the default instance.
 ;; $expr -- Quoted exemplar.
 ;; $labels -- Ordered feature names.
