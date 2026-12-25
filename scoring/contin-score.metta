@@ -92,12 +92,6 @@
        (foldl-atom $column True $valid $value (if $valid (isFiniteNumber $value) False))
        False))
 
-;; Round a score to classic score_t (types.h:63). Overflow keeps its IEEE sign.
-;; $value -- Row contribution, accumulated score, coefficient, penalty or net score.
-;; Returns: The binary32 value represented as a MeTTa number.
-(= (toScore $value)
-   (py-call (builtins.getattr (py-call (ctypes.c_float $value)) "value")))
-
 ;; Accumulate binary32 row contributions in double precision (scoring_base.cc:135-140).
 ;; A loss can overflow before a later prediction fails. Only evaluation errors stop scoring.
 ;; Recurse over both lists to stop at the first prediction error without allocating pairs.

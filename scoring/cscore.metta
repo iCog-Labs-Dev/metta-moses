@@ -1,3 +1,9 @@
+;; Round a score to classic score_t (types.h:63). Overflow keeps its IEEE sign.
+;; $value -- Row contribution, accumulated score, coefficient, penalty or net score.
+;; Returns: The binary32 value represented as a MeTTa number.
+(= (toScore $value)
+   (py-call (builtins.getattr (py-call (ctypes.c_float $value)) "value")))
+
 ;; The probability parameter p in the scoring represents the assumed probability that the model makes an error on any given data point.
 ;; If p is small (close to 0), it means the model is expected to be very accurate, making mistakes rarely.
 ;; If p is large (approaching 0.5), it means the model is expected to be less accurate, making mistakes more often (but still better than random guessing).
