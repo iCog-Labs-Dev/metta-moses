@@ -10,13 +10,25 @@
 !(assertEqual (regressionCSV "target") (mkITable ((2.0 5.0) (3.0 3.0)) (feature_name target)))
 
 ;; Classic contin_bscore gives one negative loss per row, then sums the losses.
-!(assertEqual (continScoreDetails (regressionFeatureTree) (regressionCSV "target") squared_error 0.5)
-              (mkContinScore (mkCscore -5.0 1 0.5 0.0 -5.5) (mkBScore (-1.0 -4.0))))
-!(assertEqual (continScoreDetails (regressionFeatureTree) (regressionCSV "target") abs_error 0.0)
-              (mkContinScore (mkCscore -3.0 1 0.0 0.0 -3.0) (mkBScore (-1.0 -2.0))))
+!(assertEqual
+   (continScoreTree (regressionFeatureTree)
+                    (regressionCSV "target") squared_error 0.5)
+   (mkCscore -5.0 1 0.5 0.0 -5.5))
+!(assertEqual
+   (second (continBscore (regressionFeatureTree)
+                         (mkContinCtx (regressionCSV "target") squared_error 0.5)))
+   (mkBScore (-1.0 -4.0)))
+!(assertEqual
+   (continScoreTree (regressionFeatureTree)
+                    (regressionCSV "target") abs_error 0.0)
+   (mkCscore -3.0 1 0.0 0.0 -3.0))
+!(assertEqual
+   (second (continBscore (regressionFeatureTree)
+                         (mkContinCtx (regressionCSV "target") abs_error 0.0)))
+   (mkBScore (-1.0 -2.0)))
 !(assertEqual (continScoreTree (regressionConstant 3) (regressionCSV "target") squared_error 0.0)
               (mkCscore 0.0 1 0.0 0.0 0.0))
-!(assertEqual (size-atom (collapse (continScoreDetails (regressionFeatureTree) (regressionCSV "target") squared_error 0.0))) 1)
+!(assertEqual (size-atom (collapse (continScoreTree (regressionFeatureTree) (regressionCSV "target") squared_error 0.0))) 1)
 
 !(assertEqual (continScoreTree (mkTree (mkNode "target") ()) (regressionCSV "target") squared_error 0.0)
               (mkCEvalError "UnknownLabel"))
@@ -65,10 +77,14 @@
               (mkCscore 0.0 3 3.0 0.0 -3.0))
 
 ;; complexity.cc:74-109 counts each leaf unless the first factor is a literal zero.
-!(assertEqual (continScoreDetails
-    (mkTree (mkNode c_mul) ((regressionConstant 2) (regressionFeatureTree)))
-    (regressionCSV "target") squared_error 0.5)
-    (mkContinScore (mkCscore -50.0 2 1.0 0.0 -51.0) (mkBScore (-1.0 -49.0))))
+!(assertEqual
+   (continScoreTree (mkTree (mkNode c_mul) ((regressionConstant 2) (regressionFeatureTree)))
+                    (regressionCSV "target") squared_error 0.5)
+   (mkCscore -50.0 2 1.0 0.0 -51.0))
+!(assertEqual
+   (second (continBscore (mkTree (mkNode c_mul) ((regressionConstant 2) (regressionFeatureTree)))
+                         (mkContinCtx (regressionCSV "target") squared_error 0.5)))
+   (mkBScore (-1.0 -49.0)))
 !(assertEqual (continTreeComplexity
     (mkTree (mkNode c_mul) ((regressionFeatureTree) (regressionConstant 0)))) 2)
 !(assertEqual (continTreeComplexity
@@ -78,18 +94,28 @@
 
 !(resetContinSubtreeCache)
 ;; The local C++ loss probe at f88ccd327 returned this binary32 contribution.
-!(assertEqual (continScoreDetails (regressionConstant 3.1) (mkITable ((3.0)) (target)) squared_error 0.0)
-    (mkContinScore (mkCscore -0.009999999776482582 1 0.0 0.0 -0.009999999776482582)
-                   (mkBScore (-0.009999999776482582))))
+!(assertEqual
+   (continScoreTree (regressionConstant 3.1)
+                    (mkITable ((3.0)) (target)) squared_error 0.0)
+   (mkCscore -0.009999999776482582 1 0.0 0.0 -0.009999999776482582))
+!(assertEqual
+   (second (continBscore (regressionConstant 3.1)
+                         (mkContinCtx (mkITable ((3.0)) (target)) squared_error 0.0)))
+   (mkBScore (-0.009999999776482582)))
 !(assertEqual (continScoreTree (regressionConstant 1e20) (mkITable ((3.0)) (target)) squared_error 0.0)
               (mkCscore (py-call (float -inf)) 1 0.0 0.0 (py-call (float -inf))))
 ;; Zero numerators skip the denominator independently for each row.
 (= (regressionQuotient)
    (mkTree (mkNode c_div) ((regressionFeatureTree) (mkTree (mkNode y) ()))))
 !(resetContinSubtreeCache)
-!(assertEqual (continScoreDetails (regressionQuotient)
-   (mkITable ((0 6) (0 3) (1 2)) (feature_name y target)) squared_error 0.0)
-   (mkContinScore (mkCscore -1.0 3 0.0 0.0 -1.0) (mkBScore (-1.0 0.0))))
+!(assertEqual
+   (continScoreTree (regressionQuotient)
+                    (mkITable ((0 6) (0 3) (1 2)) (feature_name y target)) squared_error 0.0)
+   (mkCscore -1.0 3 0.0 0.0 -1.0))
+!(assertEqual
+   (second (continBscore (regressionQuotient)
+                         (mkContinCtx (mkITable ((0 6) (0 3) (1 2)) (feature_name y target)) squared_error 0.0)))
+   (mkBScore (-1.0 0.0)))
 !(resetContinSubtreeCache)
 ;; The first loss overflows. Scoring continues until the second prediction divides by zero.
 !(assertEqual (continScoreTree (regressionQuotient)
@@ -100,10 +126,13 @@
 ;; Measured with MOSES f88ccd327 (contin_bscore, sum_bscore and behave_cscore).
 ;; Each row fits binary32. Only the final conversion of the accumulated sum overflows.
 !(assertEqual
-  (continScoreDetails (regressionFeatureTree)
-    (mkITable ((2e38 2e38) (0 0)) (feature_name target)) abs_error 0.0)
-  (mkContinScore (mkCscore (py-call (float -inf)) 1 0.0 0.0 (py-call (float -inf)))
-                 (mkBScore (-1.9999999360571385e+38 -1.9999999360571385e+38))))
+   (continScoreTree (regressionFeatureTree)
+                    (mkITable ((2e38 2e38) (0 0)) (feature_name target)) abs_error 0.0)
+   (mkCscore (py-call (float -inf)) 1 0.0 0.0 (py-call (float -inf))))
+!(assertEqual
+   (second (continBscore (regressionFeatureTree)
+                         (mkContinCtx (mkITable ((2e38 2e38) (0 0)) (feature_name target)) abs_error 0.0)))
+   (mkBScore (-1.9999999360571385e+38 -1.9999999360571385e+38)))
 
 !(resetContinSubtreeCache)
 ;; Double accumulation preserves the two unit losses at the binary32 precision boundary.
@@ -115,10 +144,13 @@
 !(resetContinSubtreeCache)
 ;; An infinite loss does not discard subsequent row scores or the complexity penalty.
 !(assertEqual
-  (continScoreDetails (regressionFeatureTree)
-    (mkITable ((1e20 2) (0 3)) (feature_name target)) squared_error 0.5)
-  (mkContinScore (mkCscore (py-call (float -inf)) 1 0.5 0.0 (py-call (float -inf)))
-                 (mkBScore ((py-call (float -inf)) -1.0))))
+   (continScoreTree (regressionFeatureTree)
+                    (mkITable ((1e20 2) (0 3)) (feature_name target)) squared_error 0.5)
+   (mkCscore (py-call (float -inf)) 1 0.5 0.0 (py-call (float -inf))))
+!(assertEqual
+   (second (continBscore (regressionFeatureTree)
+                         (mkContinCtx (mkITable ((1e20 2) (0 3)) (feature_name target)) squared_error 0.5)))
+   (mkBScore ((py-call (float -inf)) -1.0)))
 
 !(resetContinSubtreeCache)
 ;; Two finite binary64 values can overflow during subtraction.
