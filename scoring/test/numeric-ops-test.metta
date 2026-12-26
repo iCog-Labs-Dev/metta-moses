@@ -15,7 +15,7 @@
 ;; Multiplication combines all three factors.
 !(assertEqual (numericRow (quote (times (2 3 4)))) 24.0)
 
-;; A zero product skips the remaining factors.
+;; A zero product stays zero when a later factor is missing.
 !(assertEqual (numericRow (quote (times (0.0 Missing)))) 0.0)
 
 ;; Only the length below 1.4 makes the difference positive.
@@ -38,3 +38,14 @@
     150)
   (append (List.repeat 50 (mkEnum "Iris-setosa"))
           (List.repeat 100 (mkEnum "Iris-versicolor"))))
+
+;; The sign test can use a floating-point result that overflowed.
+!(assertEqual
+  (numericRow (quote (greater_than_zero ((times (1.0e308 2.0))))))
+  True)
+
+;; Summing opposite infinities produces NaN, which is not greater than zero.
+!(assertEqual
+  (numericRow
+    (quote (greater_than_zero ((plus ((times (1.0e308 2.0)) (times (-1.0e308 2.0))))))))
+  False)
