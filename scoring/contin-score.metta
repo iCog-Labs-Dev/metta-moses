@@ -15,24 +15,13 @@
 (: ContinData Type)
 (: mkContinData (-> Atom Atom Number ContinData))
 
-;; Score a regression tree without returning its row vector.
-;; $tree -- Candidate expression tree.
+;; Apply the complexity penalty once and return the shared composite score (behave_cscore.cc:87-97).
+;; $tree -- Materialized regression candidate.
 ;; $table -- Raw or prepared regression data, or a loader error.
 ;; $loss -- squared_error or abs_error.
 ;; $coefficient -- Complexity penalty per unit.
-;; Returns: The composite score or the first error.
+;; Returns: The composite score or the first scoring error.
 (= (continScoreTree $tree $table $loss $coefficient)
-   (case (continScoreDetails $tree $table $loss $coefficient)
-     (((mkContinScore $score $behavior) $score)
-      ($error $error))))
-
-;; Apply the complexity penalty once after scoring the rows (behave_cscore.cc:87-97).
-;; $tree -- Materialized candidate.
-;; $table -- Raw or prepared regression data, or a loader error.
-;; $loss -- squared_error or abs_error.
-;; $coefficient -- Complexity penalty per unit.
-;; Returns: The composite and behavioral scores or a tagged error.
-(= (continScoreDetails $tree $table $loss $coefficient)
    (case (continBscore $tree (mkContinCtx $table $loss $coefficient))
      ((($total (mkBScore $rows))
        (let* (($cost (continTreeComplexity $tree))
@@ -40,7 +29,7 @@
               ($coef (toScore $coefficient))
               ($penalty (toScore (py-call (operator.mul $cost $coef))))
               ($net (toScore (py-call (operator.sub $raw $penalty)))))
-         (mkContinScore (mkCscore $raw $cost $penalty 0.0 $net) (mkBScore $rows))))
+         (mkCscore $raw $cost $penalty 0.0 $net)))
       ($error $error))))
 
 ;; Split the fixed table once, as classic contin_bscore stores its inputs and targets separately.
@@ -91,12 +80,6 @@
    (if (== (List.checkedLength $column) $rowCount)
        (foldl-atom $column True $valid $value (if $valid (isFiniteNumber $value) False))
        False))
-
-;; Round a score to classic score_t (types.h:63). Overflow keeps its IEEE sign.
-;; $value -- Row contribution, accumulated score, coefficient, penalty or net score.
-;; Returns: The binary32 value represented as a MeTTa number.
-(= (toScore $value)
-   (py-call (builtins.getattr (py-call (ctypes.c_float $value)) "value")))
 
 ;; Accumulate binary32 row contributions in double precision (scoring_base.cc:135-140).
 ;; A loss can overflow before a later prediction fails. Only evaluation errors stop scoring.
