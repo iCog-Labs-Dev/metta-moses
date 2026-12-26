@@ -124,20 +124,56 @@
                $col)
              (car-atom $hit)))))
 
-;; Evaluate an expression for one row without writing to the column cache.
-(= (evalTableRow $exp $itable $row)
+;; Compile column references to shared variables, then run the rule on one row.
+(= (evalTableRow $exp (mkITable $columns $labels) $row)
+   (let* (($key (rowFunctionKey $exp $labels))
+          ($values (map-atom $columns $column (index-atom $column $row)))
+          ;; This rule is registered at run time.
+          ($function rowFunction)
+          ($results (collapse (catch ($function $key $values)))))
+     (if (== $results ())
+         (Error $exp "Row evaluation produced no result")
+         (if (== (size-atom $results) 1)
+             (car-atom $results)
+             (Error $exp "Row evaluation produced more than one result")))))
+
+(= (rowFunctionKey $exp $labels)
+   (let $keys (collapse (match &rowFunctionCache (rowFunctionFor $exp $labels $key) $key))
+     (if (== $keys ())
+         (compileRowFunction $exp $labels)
+         (car-atom $keys))))
+
+(= (compileRowFunction $exp $labels)
+   (let* (($vars (map-atom $labels $_ $var))
+          ($body (compileRowTerm $labels $vars $exp))
+          ($key (incrementState &rowFunctionCounter 1))
+          ($clause (quote (= (rowFunction $key $vars) $body)))
+          ($_ (add-atom &self $clause))
+          ($_ (add-atom &rowFunctionCache (rowFunctionFor $exp $labels $key))))
+     $key))
+
+;; Compile the expression into a row rule body with variables for column references.
+(= (compileRowTerm $labels $vars $exp)
    (case $exp
-     (((mkEnum $label) $exp)
+     (((mkEnum $_) (quote (quote $exp)))
       ($other
-        (if (== (get-metatype $exp) Grounded)
-            $exp
-            (if (== (get-metatype $exp) Expression)
-                (let ($op $children) $exp
-                  (if (!= (collapse (match &self (tableRowOperator $op) True)) ())
-                      ;; Let the operator decide which children to evaluate.
-                      (let $call (quote ($op $children $itable $row))
-                        (reduce $call))
-                      (let* (($values (map-atom $children $child (evalTableRow $child $itable $row)))
-                             ($template (mkNodeTemplate $op $children)))
-                        (evalRow $template $values))))
-                (index-atom (varColumn $itable $exp) $row)))))))
+       (if (== (get-metatype $exp) Grounded)
+           $exp
+           (if (== (get-metatype $exp) Expression)
+               (let* ((($op $children) $exp)
+                      ($terms (map compileRowTerm $labels $vars $children)))
+                 (if (== (collapse (match &self (rewriteRule $op) True)) ())
+                     (let $operands (compileRowOperands $terms)
+                       (quote ($op $operands)))
+                     ;; Operator rewrites load after fitness.
+                     (let $rewrite rewrite ($rewrite $op $terms))))
+               (let $position (List.index $labels $exp)
+                 (if (== $position -1)
+                     (quote (quote (Error $exp "varColumn: label not found in table")))
+                     (index-atom $vars $position)))))))))
+
+;; Generate code that assembles the operator's argument tuple at run time.
+(= (compileRowOperands ()) ())
+(= (compileRowOperands (cons $first $rest))
+   (let $tail (compileRowOperands $rest)
+     (quote (cons-atom $first $tail))))
