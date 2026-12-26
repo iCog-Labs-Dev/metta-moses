@@ -1,13 +1,10 @@
-;; cond chooses which children to evaluate.
+;; Rewrite cond as nested if expressions so each row evaluates only the selected answer.
 !(add-atom &self (tableRowOperator cond))
+!(add-atom &self (rewriteRule cond))
 
-;; For one table row, evaluate condition-answer pairs in order.
-;; Return the first matching answer or the fallback.
-(= (cond () $itable $row)
-   (Error cond "Expected condition-answer pairs and a fallback"))
-(= (cond ($fallback) $itable $row)
-   (evalTableRow $fallback $itable $row))
-(= (cond (cons $condition (cons $answer $rest)) $itable $row)
-   (if (== (evalTableRow $condition $itable $row) True)
-       (evalTableRow $answer $itable $row)
-       (cond $rest $itable $row)))
+(= (rewrite cond ())
+   (quote (quote (Error cond "Expected condition-answer pairs and a fallback"))))
+(= (rewrite cond ($fallback)) $fallback)
+(= (rewrite cond (cons $test (cons $answer $rest)))
+   (let $else (rewrite cond $rest)
+     (quote (if (== $test True) $answer $else))))
