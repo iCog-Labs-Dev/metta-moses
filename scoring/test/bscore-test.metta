@@ -109,3 +109,13 @@
 ;; Test Helper function to compare two elements and return a score
 !(assertEqual (compareAndScore A B) -1)
 !(assertEqual (compareAndScore A A) 0)
+
+
+;; Concrete Boolean scorers retain ordinary complexity and the existing threshold.
+!(assertEqual (minImprove (mkITable () ())) 0.5)
+;; AND is live in this import context; quote the program passed to buildTree.
+!(assertEqual (getComplexity (mkITable () ()) (buildTree (quote (AND A B)))) 2)
+!(assertEqual
+  (getComplexity (mkBCScore (mkTruthTableBScore 0.2 0 (mkITable () ())))
+                 (buildTree (quote (AND A B))))
+  2)

@@ -277,7 +277,7 @@ def _to_metta_literal(token, col_type):
     return t
 
 
-def load_table(path, target_feature=""):
+def load_table(path, target_feature="", *, wrap_enum=False):
     """Generalised CSV -> column-major MeTTa mkITable loader.
 
     Performs two passes over the CSV, mirroring the C++ MOSES pipeline in
@@ -295,6 +295,7 @@ def load_table(path, target_feature=""):
         path           : filesystem path to the CSV.
         target_feature : name of the output column.  Empty/None means
                          "use the last column as-is" (MeTTa convention).
+        wrap_enum      : serialize enum values as mkEnum expressions.
 
     Returns:
         str  - an S-expression of the form
@@ -371,6 +372,8 @@ def load_table(path, target_feature=""):
             ctype = col_types[out_idx]
             try:
                 literal = _to_metta_literal(cell, ctype)
+                if wrap_enum and ctype is _ColType.ENUM:
+                    literal = "(mkEnum {})".format(json.dumps(literal))
             except (ValueError, OverflowError) as exc:
                 raise ValueError(
                     f"row {r_num}, column {in_idx + 1} ({labels[in_idx]!r}): {exc}"
@@ -381,6 +384,11 @@ def load_table(path, target_feature=""):
     columns_sexpr = _expr_list(_expr_list(col) for col in columns)
     labels_sexpr = _expr_list(out_labels)
     return f"(mkITable {columns_sexpr} {labels_sexpr})"
+
+
+def load_enum_table(path, target_feature=""):
+    """Load a table with mkEnum values for enum scoring."""
+    return load_table(path, target_feature, wrap_enum=True)
 
 
 def load_table_result(path, target_feature=""):
