@@ -626,9 +626,9 @@
             ;; $tTableBscorer is the scalar target score for this action arm.
             ($targetPenScore $tTableBscorer)
           )
-          ;; Slot-packing: $rowOCoeff <- $nTrials and $iTable <-
-          ;; $complexityRatio. The recursive engine wraps those values in a
-          ;; tagged payload before candidate scoring.
+          ;; Action runs reuse $rowOCoeff for the trial count, $size for mkActionCtx
+          ;; and $iTable for the complexity ratio.
+          ;; TODO Pass a scoring context to hillClimbing so the loop need not reconstruct it.
           (hillClimbing ((param maxDist) (param minXoverNeighbors) $targetPenScore)
                         (False False False $centerInst 0 0 (worstCscore) (* -1 (pow-math 10 308)) 0 0 1)
                         $demeSpace
@@ -726,13 +726,13 @@
         ;; deconstruct the hyper params for fs function
         (($miConfi $prePenalty $preMinActivation $preMaxActivation $prePositive $scorerType) (if (== () $fsHyperparams) (() () () () () ()) $fsHyperparams))
 
-        ;; Keep the action optimizer's internal scorer payload distinct from
-        ;; the canonical lifecycle context used by Boolean runs.
+        ;; The $continuous check binds $other to mkActionCtx for action runs.
+        ;; Reusing $other here would make the numeric complexity ratio fail to match.
         ($incrementalContext
           (case $iTable
             (((mkContinCtx $table $loss $coefficient) $iTable)
              ((mkITable $rows $labels) ($iTable $rowOCoeff))
-             ($other (mkActionScoreContext $iTable $rowOCoeff)))))
+             ($complexityRatio (mkActionScoreContext $complexityRatio $rowOCoeff)))))
         ($scoreBatch
           (if $isFeatureSelection
               (transformAppendedFeatureSelection
