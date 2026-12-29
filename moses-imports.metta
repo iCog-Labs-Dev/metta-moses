@@ -107,7 +107,6 @@
 !(import! &self representation/contin-stepper)
 !(import! &self representation/build-contin)
 !(import! &self representation/build-knobs)
-!(import! &self representation/field-schema)
 !(import! &self representation/instance)
 !(import! &self representation/candidate)
 

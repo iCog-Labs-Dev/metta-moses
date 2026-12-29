@@ -12,7 +12,7 @@
 !(import! &self ../build-knobs)
 !(import! &self ../representation)
 !(import! &self ../create-representation)
-!(import! &self ../field-schema)
+!(import! &self ./field-schema)
 !(import! &self ../instance)
 !(import! &self ../candidate)
 !(import! &self ./contin-stepper-reference)
