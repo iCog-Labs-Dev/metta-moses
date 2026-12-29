@@ -50,11 +50,6 @@
 ;; Returns: A wrapped Boolean expression.
 (= (preOrderExp $tree) (preOrderExp $tree booleanLeaf))
 
-;; Keep the Boolean entry point for callers that convert a list of subtrees.
-;; $children -- Child trees in evaluation order.
-;; Returns: The retained Boolean child expressions.
-(= (childrenExp $children) (childrenExp $children booleanLeaf))
-
 ;; Find the column at the position of a label.
 ;; $columns -- Input values grouped by column.
 ;; $labels -- Column labels in table order.

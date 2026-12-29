@@ -26,13 +26,6 @@
        (quote ($value ()))
        (if (== $value TRUE) True (if (== $value FALSE) False $value))))
 
-;; Convert the controlled subtree using the same Boolean leaf rules.
-;; $tree -- Controlled subtree or null vertex.
-;; $knob -- Logical knob metadata.
-;; $index -- Knob position in the instance.
-;; Returns: A wrapped subtree or an empty placeholder.
-(= (booleanLeaf (mkKnob $tree $knob $index)) (knobExp $tree booleanLeaf))
-
 ;; Evaluate a Boolean operator eagerly or read a label from the fixed table.
 ;; $exp -- Wrapped operator or label.
 ;; $context -- Full-table evaluation context.
