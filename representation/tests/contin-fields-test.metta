@@ -17,6 +17,23 @@
 !(import! &self ../candidate)
 !(import! &self ./contin-stepper-reference)
 
+;; Use the shared constructor with the test's search settings, then restore the defaults.
+(= (testContinRep $tree)
+   (representation contin $tree (x) True ()))
+
+(= (testContinRep $tree $step $exp $depth)
+   (let* (($oldStep (param continStepSize))
+          ($oldExp (param continExpansion))
+          ($oldDepth (param continDepth))
+          ($_s (set-param continStepSize $step))
+          ($_e (set-param continExpansion $exp))
+          ($_d (set-param continDepth $depth))
+          ($rep (testContinRep $tree))
+          ($_rs (set-param continStepSize $oldStep))
+          ($_re (set-param continExpansion $oldExp))
+          ($_rd (set-param continDepth $oldDepth)))
+     $rep))
+
 ;; Build a constant or feature leaf for the test trees.
 (= (leaf $x) (mkTree (mkNode $x) ()))
 ;; Build an operator node with its children in evaluation order.
@@ -24,7 +41,7 @@
 ;; Use 2x + 1 to test a nested coefficient and a separate bias.
 (= (affine) (node c_add ((node c_mul ((leaf 2.0) (leaf x))) (leaf 1.0))))
 ;; Reserve two trits for each constant in the affine tree.
-(= (rep2) (representation (affine) 1.0 2.0 2))
+(= (rep2) (testContinRep (affine) 1.0 2.0 2))
 ;; Expand the two knobs into four ordered coordinates.
 (= (schema2) (continFieldSchema (rep2)))
 !(assertEqual (getContin (defaultContinSpec 0.0) (2 1 2 0 0)) (mkCEvalOk 0.75))
@@ -33,7 +50,7 @@
 !(assertEqual (getContin (defaultContinSpec 0.0) (2 0 1 2 1)) (mkCEvalOk 1.0))
 ;; Place constants around a nested product to check where each sibling starts reading.
 (= (cursorRep)
-   (representation
+   (testContinRep
      (node c_add ((leaf 10.0) (node c_mul ((leaf 20.0) (leaf 30.0))) (leaf 40.0)))
      1.0 2.0 1))
 !(assertEqual (getCandidate (cursorRep) (mkInst (2 1 0 2)))
@@ -124,7 +141,7 @@
       ((mkDiscSpec 3) (mkContinTritField (mkNodeId (2)) 1)))))
     (node c_add ((node c_mul ((mkTree (mkCTK (mkContinSpec 2.0 1.0 2.0 2) 0) ()) (leaf x)))
                  (mkTree (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 2) ())))))
-!(assertEqual (List.checkedLength (schemaFields (continFieldSchema (representation (affine))))) 10)
+!(assertEqual (List.checkedLength (schemaFields (continFieldSchema (testContinRep (affine))))) 10)
 !(assertEqual (getKnobMultip (mkContinTritField owner 1)) (mkMultip 3))
 !(assertEqual (getKnobDefault (mkContinTritField owner 1)) (mkDiscSpec 0))
 !(assertEqual (getKnobSpec (mkContinTritField owner 1)) (mkDiscSpec 3))
@@ -133,14 +150,14 @@
 !(assertEqual (fieldDepth (index-atom (schemaFields (schema2)) 3)) 2)
 !(assertEqual (fieldActivation (index-atom (schemaFields (schema2)) 2)) alwaysActive)
 !(assertEqual (fieldActivation (index-atom (schemaFields (schema2)) 3)) (afterNonStop 2 3))
-!(assertEqual (fieldActivationParents (index-atom (schemaFields (continFieldSchema (representation (leaf 1)))) 4)) (0 1 2 3))
-!(assertEqual (representation malformed 1 2 2) (mkCEvalError "InvalidTree"))
-!(assertEqual (representation (leaf 1) -1 2 2) (mkCEvalError "InvalidContinSpec"))
-!(assertEqual (representation (leaf (py-call (builtins.float "inf"))) 1 2 2) (mkCEvalError "InvalidConstant"))
-!(assertEqual (representation (node 2 ((leaf x))) 1 2 2) (mkCEvalError "InvalidConstant"))
-!(assertEqual (continFieldSchema (representation (leaf x))) (mkFieldSchema ()))
-!(assertEqual (getCandidate (representation (leaf x)) (mkInst ())) (leaf x))
-!(assertEqual (fieldOwner (car-atom (schemaFields (continFieldSchema (representation (leaf 1)))))) (mkNodeId ()))
+!(assertEqual (fieldActivationParents (index-atom (schemaFields (continFieldSchema (testContinRep (leaf 1)))) 4)) (0 1 2 3))
+!(assertEqual (testContinRep malformed 1 2 2) (mkCEvalError "InvalidTree"))
+!(assertEqual (testContinRep (leaf 1) -1 2 2) (mkCEvalError "InvalidContinSpec"))
+!(assertEqual (testContinRep (leaf (py-call (builtins.float "inf"))) 1 2 2) (mkCEvalError "InvalidConstant"))
+!(assertEqual (testContinRep (node 2 ((leaf x))) 1 2 2) (mkCEvalError "InvalidConstant"))
+!(assertEqual (continFieldSchema (testContinRep (leaf x))) (mkFieldSchema ()))
+!(assertEqual (getCandidate (testContinRep (leaf x)) (mkInst ())) (leaf x))
+!(assertEqual (fieldOwner (car-atom (schemaFields (continFieldSchema (testContinRep (leaf 1)))))) (mkNodeId ()))
 ;; Combine depths one and three to test the boundary between unequal slices.
 (= (heteroRep)
    (mkRep (mkKbMap (mkContinMp
@@ -185,7 +202,7 @@
 !(assertEqual (isFieldSchemaValid (mkFieldSchema ((mkField 0 3 0 owner continuous 0 0 (mkContinSpec 0 1 2 2))
                                              (mkField 1 3 0 owner continuous 1 0 (mkContinSpec 1 1 2 2))))) False)
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 9 0))) (mkCEvalError "InvalidInstance"))
-!(assertEqual (getCandidate (representation (leaf 0) 1e308 2 2) (mkInst (2 2))) (mkCEvalError "NonFinite"))
+!(assertEqual (getCandidate (testContinRep (leaf 0) 1e308 2 2) (mkInst (2 2))) (mkCEvalError "NonFinite"))
 
 ;; Place a continuous slice between discrete fields with different cardinalities.
 (= (mixedSchema)
@@ -241,7 +258,7 @@
 !(assertEqual
    (let* (($previous (param continDepth))
           ($_set (set-param continDepth 2))
-          ($reps (createRepresentation 2 (affine)))
+          ($reps (createRepresentation contin 2 (affine) (mkITable () (x target)) None False () None ()))
           ($_restore (set-param continDepth $previous)))
      $reps)
    ((rep2) (rep2)))
@@ -291,3 +308,6 @@
               ((leaf 2.0)))
 ;; A malformed child must fail the complete candidate.
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0 9))) (mkCEvalError "InvalidInstance"))
+;; A constant needs no input labels.
+!(assertEqual (createRepresentation contin 1 (leaf 1) (mkITable ((1)) (target)) None False () None ())
+              ((testContinRep (leaf 1))))

@@ -88,7 +88,10 @@
 
 ;; Reconstruct a numeric candidate before scoring its columns.
 !(assertEqual
-   (let* (($rep (representation (linearTree) 1.0 2.0 1))
+   (let* (($oldDepth (param continDepth))
+          ($_set (set-param continDepth 1))
+          ($rep (representation contin (linearTree) (x) True ()))
+          ($_restore (set-param continDepth $oldDepth))
           ($tree (getCandidate $rep (mkInst (2 1)))))
       (evalContinTable $tree (mkITable ((1 2)) (x))))
    ((mkCEvalOk 3.0) (mkCEvalOk 6.0)))
@@ -156,3 +159,12 @@
    (let $_ (resetDomainRunCaches (mkContinCtx (mkITable ((6) (13)) (x target)) squared_error 0))
      (collapse (match &continSubtreeCache (subtree $key $values) $values)))
    ())
+
+;; A numeric root and a target-only table still produce one knob in each deme.
+!(assertEqual
+   (let* (($root (valueTree 2.0))
+          ($exemplar (mkExemplar $root (mkDemeId "1") () ()))
+          ($context (mkContinCtx (mkITable ((2.0)) (target)) squared_error 0))
+          ($demes (createSelectedDemes $exemplar 1 2 $context)))
+     (map-atom $demes $deme (getCandidate (getDemeRep $deme) (mkInst (0 0 0 0 0)))))
+   ((valueTree 2.0) (valueTree 2.0)))

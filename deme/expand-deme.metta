@@ -16,9 +16,12 @@
           ($tree (getExemplarTree $exemplar))
           ($demeIds (createDemeIds $nExpansion $nDeme))
          )
+     ;; A label can represent either domain. Use the scoring context to choose the knob builder.
      (case $context
        (((mkActionCtx $nTrials $cpxRatio $targetScore) (createDeme $nDeme $demeIds $tree (param actions) (param perceptions)))
-        (($prune $fsAlgo $truthTableBScore $itable) (createDeme $nDeme $demeIds $tree $itable $fsAlgo $prune () (param fsScorerType)))))))
+        ((mkContinCtx $table $loss $coefficient)
+         (createDeme contin $nDeme $demeIds $tree $table None False () None))
+        (($prune $fsAlgo $truthTableBScore $itable) (createDeme boolean $nDeme $demeIds $tree $itable $fsAlgo $prune () (param fsScorerType)))))))
 
 (= (createSelectedDemes $exemplar $nExpansion $nDeme (mkActionCtx $nTrials $cpxRatio))
    (createSelectedDemes $exemplar $nExpansion $nDeme
