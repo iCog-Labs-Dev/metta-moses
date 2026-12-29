@@ -69,7 +69,16 @@
 ;; Returns: A checked number or error for each active row.
 (= (continColumn $exp $context)
    (case $exp
-     ((($op $children) (evalNode $op $children $context (continPolicy $op $children)))
+     ((($op $children)
+       (let $column (evalNode $op $children $context (continPolicy $op $children))
+         ;; Classic adds from +0.0. A fold over only negative zeros keeps their sign.
+         ;; Preserve classic equality without changing the signs of shared operand columns.
+         (if (== $op c_add)
+             (if (once (is-member (mkCEvalOk -0.0) $column))
+                 (map-atom $column $result
+                   (if (== $result (mkCEvalOk -0.0)) (mkCEvalOk 0.0) $result))
+                 $column)
+             $column)))
       ($value
        (let (mkEvalContext $table $rows $cache $columnEval) $context
          (if (== (get-type $value) Number)

@@ -144,8 +144,8 @@
          (if (== (get-type $result) CEvalResult) $result (mkCEvalError "NonFinite")))))
 
 ;; Add operands from left to right.
-;; Returns: A fold from zero that stops on error.
-(= (continOperator c_add) (mkContinOperator oneOrMore (mkFold (mkCEvalOk 0.0) isCEvalOk)))
+;; Returns: A fold from the first summand that stops on error.
+(= (continOperator c_add) (mkContinOperator oneOrMore (mkFoldFirst isCEvalOk)))
 
 ;; Add one summand to the row's total.
 ;; $args -- Running sum and next summand as tagged results.

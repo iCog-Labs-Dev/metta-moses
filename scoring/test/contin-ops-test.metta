@@ -30,6 +30,9 @@
 !(assertEqual (continEval (opTree c_sin ((valueTree 0))) ()) (mkCEvalOk 0.0))
 !(assertEqual (continEval (opTree c_exp ((valueTree 0))) ()) (mkCEvalOk 1.0))
 !(assertEqual (continEval (opTree c_add ((valueTree 1) (valueTree 2) (valueTree 3))) ()) (mkCEvalOk 6.0))
+;; Classic starts the sum at positive zero (interpreter.cc:131–140).
+!(assertEqual (continEval (opTree c_add ((valueTree -0.0))) ()) (mkCEvalOk 0.0))
+!(assertEqual (continEval (opTree c_add ((valueTree -0.0) (valueTree -0.0))) ()) (mkCEvalOk 0.0))
 ;; Classic multiplies infinity by the last zero and returns NaN (interpreter.cc:144–154).
 !(assertEqual
    (let (mkCEvalOk $product) (continEval (opTree c_mul ((valueTree 1e308) (valueTree 2) (valueTree 0))) ())
