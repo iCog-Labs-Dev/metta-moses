@@ -6,7 +6,7 @@
 ;; $tree -- Continuous candidate tree.
 ;; $table -- Standalone input table or a single row of bindings.
 ;; $n -- Number of input rows.
-;; Returns: The tagged results in input order.
+;; Returns: The results in input order.
 (= (evalContinOnce $tree $table $n)
    (let* (($_start (emptySpace &continEvalCache))
           ($context (mkEvalContext $table (genList 0 (- $n 1)) &continEvalCache continColumn))
@@ -17,7 +17,7 @@
 ;; Evaluate a single row of label bindings through the same column engine as a table.
 ;; $tree -- Continuous candidate tree.
 ;; $env -- Ordered label and value pairs for one row.
-;; Returns: One mkCEvalOk value or mkCEvalError.
+;; Returns: One number or mkCEvalError.
 (= (continEval $tree $env)
    (car-atom (evalContinOnce $tree (mkBindings $env) 1)))
 
@@ -25,7 +25,7 @@
 ;; $tree -- Continuous candidate tree.
 ;; $columns -- Input values grouped by column.
 ;; $labels -- Column labels in table order.
-;; Returns: One tagged result per row, or InvalidEnvironment for a malformed table.
+;; Returns: One result per row, or InvalidEnvironment for a malformed table.
 (= (evalContinTable $tree (mkITable $columns $labels))
    (if (and (== (get-metatype $columns) Expression) (== (get-metatype $labels) Expression))
        (let $sizes (List.map List.checkedLength $columns)
@@ -40,7 +40,7 @@
 ;; $tree -- Continuous candidate tree.
 ;; $table -- Fixed feature table for scoring.
 ;; $n -- Number of input rows.
-;; Returns: The tagged results in input order.
+;; Returns: The results in input order.
 (= (evalContinTable $tree $table $n)
    (let $context (continContext $table (genList 0 (- $n 1)))
      (evalSubtree (preOrderExp $tree continLeaf) $context)))
@@ -74,9 +74,9 @@
          ;; Classic adds from +0.0. A fold over only negative zeros keeps their sign.
          ;; Preserve classic equality without changing the signs of shared operand columns.
          (if (== $op c_add)
-             (if (once (is-member (mkCEvalOk -0.0) $column))
+             (if (once (is-member -0.0 $column))
                  (map-atom $column $result
-                   (if (== $result (mkCEvalOk -0.0)) (mkCEvalOk 0.0) $result))
+                   (if (== $result -0.0) 0.0 $result))
                  $column)
              $column)))
       ($value

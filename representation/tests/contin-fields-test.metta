@@ -40,10 +40,10 @@
 (= (affine) (node c_add ((node c_mul ((leaf 2.0) (leaf x))) (leaf 1.0))))
 ;; Reserve two trits for each constant in the affine tree.
 (= (rep2) (testContinRep (affine) 1.0 2.0 2))
-!(assertEqual (getContin (defaultContinSpec 0.0) (2 1 2 0 0)) (mkCEvalOk 0.75))
-!(assertEqual (getContin (defaultContinSpec 0.0) (1 2 2 0 0)) (mkCEvalOk -0.25))
-!(assertEqual (getContin (defaultContinSpec 0.0) (2 2 2 2 2)) (mkCEvalOk 31.0))
-!(assertEqual (getContin (defaultContinSpec 0.0) (2 0 1 2 1)) (mkCEvalOk 1.0))
+!(assertEqual (getContin (defaultContinSpec 0.0) (2 1 2 0 0)) 0.75)
+!(assertEqual (getContin (defaultContinSpec 0.0) (1 2 2 0 0)) -0.25)
+!(assertEqual (getContin (defaultContinSpec 0.0) (2 2 2 2 2)) 31.0)
+!(assertEqual (getContin (defaultContinSpec 0.0) (2 0 1 2 1)) 1.0)
 ;; Place constants around a nested product to check where each sibling starts reading.
 (= (cursorRep)
    (testContinRep
@@ -71,7 +71,7 @@
      ((() True)
       ((cons $row $rest)
        (if (== (getContin $spec $row)
-               (mkCEvalOk (decodeTritList (getContinMean $spec) (getContinStepSize $spec) True True (getContinExpansion $spec) $row)))
+               (decodeTritList (getContinMean $spec) (getContinStepSize $spec) True True (getContinExpansion $spec) $row))
            (allStepperParity $rest $spec) False)))))
 ;; Check that canonicalization preserves the decoded value and leaves canonical slices unchanged.
 (= (allCanonicalParity $rows $spec)
@@ -89,10 +89,10 @@
 !(assertEqual (allStepperParity (allTritVectors 5) (mkContinSpec 0.0 1.0 3.0 5)) True)
 !(assertEqual (allStepperParity (allTritVectors 5) (mkContinSpec 0.0 1.0 0.5 5)) True)
 !(assertEqual (allCanonicalParity (allTritVectors 5) (defaultContinSpec 0.0)) True)
-!(assertEqual (getContin (mkContinSpec 0.0 1e308 2.0 1) (2)) (mkCEvalOk 1e308))
-!(assertEqual (getContin (mkContinSpec 0.0 1e308 2.0 2) (2 0)) (mkCEvalOk 1e308))
+!(assertEqual (getContin (mkContinSpec 0.0 1e308 2.0 1) (2)) 1e308)
+!(assertEqual (getContin (mkContinSpec 0.0 1e308 2.0 2) (2 0)) 1e308)
 !(assertEqual (getContin (mkContinSpec 0.0 1e308 2.0 2) (2 2)) (mkCEvalError "NonFinite"))
-!(assertEqual (getContin (defaultContinSpec 3) (0 0 0 0 0)) (mkCEvalOk 3.0))
+!(assertEqual (getContin (defaultContinSpec 3) (0 0 0 0 0)) 3.0)
 !(assertEqual (getContin (defaultContinSpec 0) (2 1)) (mkCEvalError "InvalidSliceLength"))
 !(assertEqual (getContin (defaultContinSpec 0) (0 0 0 0 0 0)) (mkCEvalError "InvalidSliceLength"))
 !(assertEqual (getContin (defaultContinSpec 0) badList) (mkCEvalError "InvalidSliceLength"))
@@ -174,9 +174,9 @@
 !(assertEqual (repKnobs (rep2))
    (((mkContinSpec 2.0 1.0 2.0 2) (mkCTK (mkContinSpec 2.0 1.0 2.0 2) 0))
     ((mkContinSpec 1.0 1.0 2.0 2) (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 2))))
-!(assertEqual (getContin (mkInst (0 0 2 0)) (mkContinSpec 1.0 1.0 2.0 2) 2) (mkCEvalOk 2.0))
+!(assertEqual (getContin (mkInst (0 0 2 0)) (mkContinSpec 1.0 1.0 2.0 2) 2) 2.0)
 ;; A knob reads only its own slice. A standalone slice must match the depth exactly.
-!(assertEqual (getContin (mkInst (2 0 1)) (mkContinSpec 1 1 2 2) 0) (mkCEvalOk 2.0))
+!(assertEqual (getContin (mkInst (2 0 1)) (mkContinSpec 1 1 2 2) 0) 2.0)
 !(assertEqual (getContin (mkContinSpec 1 1 2 2) (2 0 1)) (mkCEvalError "InvalidSliceLength"))
 ;; Reject invalid specifications before reading the depth or reporting a missing map entry.
 !(assertEqual (getContin (mkInst (0)) malformed 0) (mkCEvalError "InvalidContinSpec"))

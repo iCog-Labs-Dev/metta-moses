@@ -2,7 +2,7 @@
 ;; $instance -- Full instance of raw settings.
 ;; $spec -- Continuous search parameters.
 ;; $start -- First raw index of the knob.
-;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+;; Returns: A decoded number or mkCEvalError.
 (= (getContin $instance $spec $start)
    (case $instance
      (((mkInst $values)
@@ -16,7 +16,7 @@
 ;; Decode a standalone slice with no extra settings.
 ;; $spec -- Continuous search parameters.
 ;; $trits -- All settings for one knob.
-;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+;; Returns: A decoded number or mkCEvalError.
 (= (getContin $spec $trits)
    (if (isContinSpecValid $spec)
        (continStepper $spec $trits)
@@ -31,7 +31,7 @@
 ;; Check the whole slice, including trits after Stop, then start at the mean.
 ;; $spec -- Continuous search parameters validated by the caller.
 ;; $trits -- Raw settings for one knob.
-;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+;; Returns: A decoded number or mkCEvalError.
 (= (continStepper $spec $trits)
    (if (== (List.checkedLength $trits) (getContinDepth $spec))
        (if (areContinTritsValid $trits)

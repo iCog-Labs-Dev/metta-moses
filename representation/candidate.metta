@@ -44,8 +44,8 @@
 ;; Returns: A numeric leaf or mkCEvalError.
 (= (getCandidate (mkTree (mkCTK $spec $start) ()) $inst)
    (case (getContin $inst $spec $start)
-     (((mkCEvalOk $value) (mkTree (mkNode $value) ()))
-      ((mkCEvalError $reason) (mkCEvalError $reason)))))
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      ($value (mkTree (mkNode $value) ())))))
 
 ;; Dispatch on the map because a continuous tree can have a numeric root.
 ;; $map -- Map of knobs and specifications.

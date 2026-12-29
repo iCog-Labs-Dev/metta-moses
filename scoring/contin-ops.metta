@@ -1,33 +1,14 @@
-(: CEvalResult Type)
-(: mkCEvalOk (-> Number CEvalResult))
+;; Successful evaluations return numbers. Overflow can produce infinity or NaN.
+(: CEvalError Type)
+(: mkCEvalError (-> String CEvalError))
 
-(: mkCEvalError (-> String CEvalResult))
-
-;; Check whether evaluation produced a number.
-;; $val -- Number stored in mkCEvalOk.
-;; Returns: True.
-(= (isCEvalOk (mkCEvalOk $val))   True)
-
-;; Treat a tagged evaluation error as a failed result.
-;; $err -- Reason stored in mkCEvalError.
-;; Returns: False.
-(= (isCEvalOk (mkCEvalError $err)) False)
-
-;; Extract the numeric value from a successful evaluation.
-;; $val -- Number stored in mkCEvalOk.
-;; Returns: The unwrapped number.
-(= (getCEvalValue (mkCEvalOk $val))   $val)
-
-;; Extract the reason for a failed evaluation.
-;; $err -- Reason stored in mkCEvalError.
-;; Returns: The error message.
-(= (getCEvalError (mkCEvalError $err)) $err)
+(= (isContinNumber $value) (== (get-type $value) Number))
 
 ;; Accept a finite result or report NonFinite.
 ;; $value -- Result of a numeric operation.
-;; Returns: mkCEvalOk for a finite value, otherwise a NonFinite error.
+;; Returns: The finite value, otherwise a NonFinite error.
 (= (continCheckedNumber $value)
-   (if (isFiniteNumber $value) (mkCEvalOk $value) (mkCEvalError "NonFinite")))
+   (if (isFiniteNumber $value) $value (mkCEvalError "NonFinite")))
 
 ;; Integer and floating-point zero compare equal by numeric order.
 ;; $value -- Number to test.
@@ -36,7 +17,7 @@
 
 ;; Convert a numeric leaf to a finite floating-point value.
 ;; $value -- Raw constant or input cell.
-;; Returns: A tagged float or a NonNumeric or NonFinite error.
+;; Returns: A float or a NonNumeric or NonFinite error.
 (= (continLiteral $value)
    (if (== (get-type $value) Number)
        (continCheckedNumber (catch (py-call (builtins.float $value))))
@@ -52,15 +33,9 @@
 ;; Returns: True if the operator has an evaluation rule.
 (= (isContinOperator $op) (!= (collapse (continOperator $op)) ()))
 
-;; A zero product or numerator skips the next operand. A failed row keeps its first error.
-;; $reason -- Error from the operand.
-;; Returns: False, which stops evaluation of this row.
-(= (isNonZeroResult (mkCEvalError $reason)) False)
-
-;; Skip the next factor or denominator when the value is zero.
-;; $value -- Number to test.
-;; Returns: True if this row needs the next operand.
-(= (isNonZeroResult (mkCEvalOk $value)) (not (isNumericZero $value)))
+;; Stop at either sign of zero or the first operand error.
+(= (isNonZeroResult $value)
+   (if (isContinNumber $value) (not (isNumericZero $value)) False))
 
 ;; Check the number of operands before reading them. Preserve deferred leaf errors.
 ;; $op -- Operator at the current node.
@@ -98,14 +73,14 @@
 ;; Python arithmetic preserves infinity where PeTTa's native arithmetic throws.
 ;; $sum -- Running sum.
 ;; $value -- Next summand.
-;; Returns: The tagged sum, including infinity or NaN.
-(= (continArithmetic c_add ($sum $value)) (mkCEvalOk (py-call (operator.add $sum $value))))
+;; Returns: The sum, including infinity or NaN.
+(= (continArithmetic c_add ($sum $value)) (py-call (operator.add $sum $value)))
 
 ;; Multiply by the next factor.
 ;; $product -- Running product.
 ;; $value -- Next factor.
-;; Returns: The tagged product, including infinity or NaN.
-(= (continArithmetic c_mul ($product $value)) (mkCEvalOk (py-call (operator.mul $product $value))))
+;; Returns: The product, including infinity or NaN.
+(= (continArithmetic c_mul ($product $value)) (py-call (operator.mul $product $value)))
 
 ;; Divide after evalFold has excluded rows with zero numerators.
 ;; $num -- Nonzero numerator.
@@ -122,34 +97,35 @@
 
 ;; Classic rejects an infinite exponential and propagates NaN (interpreter.cc:179–186).
 ;; $value -- Exponent.
-;; Returns: The tagged exponential or a NonFinite error on overflow.
+;; Returns: The exponential or a NonFinite error on overflow.
 (= (continArithmetic c_exp ($value))
-   (if (isnan-math $value) (mkCEvalOk $value) (continCheckedNumber (py-call (math.exp $value)))))
+   (if (isnan-math $value) $value (continCheckedNumber (py-call (math.exp $value)))))
 
 ;; Return NaN for an infinite angle as in classic. Python's math.sin raises an exception there.
 ;; $value -- Angle in radians.
-;; Returns: The tagged sine, including NaN for a nonfinite angle.
+;; Returns: The sine, including NaN for a nonfinite angle.
 (= (continArithmetic c_sin ($value))
-   (mkCEvalOk (if (isFiniteNumber $value) (py-call (math.sin $value)) (py-call (builtins.float "nan")))))
+   (if (isFiniteNumber $value) (py-call (math.sin $value)) (py-call (builtins.float "nan"))))
 
 ;; Preserve the first operand error. Each operator decides which nonfinite results it accepts.
 ;; $op -- Arithmetic operator for this row.
-;; $args -- Tagged operands in evaluation order.
-;; Returns: The operator's tagged result or a NonFinite error for an arithmetic exception.
+;; $args -- operands in evaluation order.
+;; Returns: The operator's result or a NonFinite error for an arithmetic exception.
 (= (applyContin $op $args)
    (if (once (is-member (mkCEvalError $reason) $args))
        (mkCEvalError $reason)
-       (let* (($values (map-atom $args $arg (getCEvalValue $arg)))
-              ($result (catch (continArithmetic $op $values))))
-         (if (== (get-type $result) CEvalResult) $result (mkCEvalError "NonFinite")))))
+       (let $result (catch (continArithmetic $op $args))
+         (if (or (isContinNumber $result) (== (get-type $result) CEvalError))
+             $result
+             (mkCEvalError "NonFinite")))))
 
 ;; Add operands from left to right.
 ;; Returns: A fold from the first summand that stops on error.
-(= (continOperator c_add) (mkContinOperator oneOrMore (mkFoldFirst isCEvalOk)))
+(= (continOperator c_add) (mkContinOperator oneOrMore (mkFoldFirst isContinNumber)))
 
 ;; Add one summand to the row's total.
-;; $args -- Running sum and next summand as tagged results.
-;; Returns: The tagged sum or a row error.
+;; $args -- Running sum and next summand.
+;; Returns: The sum or a row error.
 (= (c_add $args) (applyContin c_add $args))
 
 ;; Multiply operands from left to right.
@@ -157,8 +133,8 @@
 (= (continOperator c_mul) (mkContinOperator oneOrMore (mkFoldFirst isNonZeroResult)))
 
 ;; Apply one factor to the row's product.
-;; $args -- Running product and next factor as tagged results.
-;; Returns: The tagged product or a row error.
+;; $args -- Running product and next factor.
+;; Returns: The product or a row error.
 (= (c_mul $args) (applyContin c_mul $args))
 
 ;; Evaluate the numerator first.
@@ -166,7 +142,7 @@
 (= (continOperator c_div) (mkContinOperator 2 (mkFoldFirst isNonZeroResult)))
 
 ;; Divide the operands of an active row.
-;; $args -- Nonzero numerator and denominator as tagged results.
+;; $args -- Nonzero numerator and denominator.
 ;; Returns: The checked quotient or a row error.
 (= (c_div $args) (applyContin c_div $args))
 
@@ -175,7 +151,7 @@
 (= (continOperator c_log) (mkContinOperator 1 mkEager))
 
 ;; Evaluate the logarithm for one row.
-;; $args -- A single tagged argument.
+;; $args -- A single argument.
 ;; Returns: The checked logarithm or a row error.
 (= (c_log $args) (applyContin c_log $args))
 
@@ -184,7 +160,7 @@
 (= (continOperator c_exp) (mkContinOperator 1 mkEager))
 
 ;; Evaluate the exponential for one row.
-;; $args -- A single tagged exponent.
+;; $args -- A single exponent.
 ;; Returns: The checked exponential or a row error.
 (= (c_exp $args) (applyContin c_exp $args))
 
@@ -193,6 +169,6 @@
 (= (continOperator c_sin) (mkContinOperator 1 mkEager))
 
 ;; Evaluate the sine for one row.
-;; $args -- A single tagged angle in radians.
-;; Returns: The tagged sine or a row error.
+;; $args -- A single angle in radians.
+;; Returns: The sine or a row error.
 (= (c_sin $args) (applyContin c_sin $args))
