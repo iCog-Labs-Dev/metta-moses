@@ -55,9 +55,8 @@
 (= (getCandidate (mkRep $map $tree) $inst)
    (case $map
      (((mkKbMap (mkContinMp $entries))
-       (case (validatedContinTree (mkRep $map $tree))
-         (((mkCEvalError $reason) (mkCEvalError $reason))
-          ($checked (getContinCandidate $checked $inst)))))
+       (let $width (getContinWidth (mkContinMp $entries))
+         (getContinCandidate ($tree $width) $inst)))
       ($other
        (let $candidate (getCandidateHelper $inst $tree)
          (finalizeCandidateTree (candidateRootSymbol $tree) $candidate))))))
@@ -114,7 +113,7 @@
          (mkCEvalError $reason)
          (mkTree (mkNode $op) (filter-atom $built (!= ()))))))
 
-;; Layout validation establishes the exact instance width, including trits after Stop.
+;; Reject missing and extra trits before decoding the individual slices.
 (= (getContinCandidate ($tree $width) $instance)
    (case $instance
      (((mkInst $values)

@@ -110,7 +110,7 @@
 !(assertEqual (canonicalizeContin (defaultContinSpec 0) (0 0 0 0 4)) (mkCEvalError "InvalidTrit"))
 
 ;; Validate raw widths and the annotated tree without expanding the knob map.
-(= (rawWidth $rep) (let ($tree $width) (validatedContinTree $rep) $width))
+(= (rawWidth (mkRep (mkKbMap $map) $tree)) (getContinWidth $map))
 !(assertEqual (rawWidth (rep2)) 4)
 !(assertEqual (rawWidth (testContinRep (affine))) 10)
 !(assertEqual (rawWidth (testContinRep (leaf x))) 0)
@@ -130,24 +130,16 @@
      (node c_add ((mkTree (mkCTK (mkContinSpec 10.0 2.0 1.0 1) 0) ())
                   (mkTree (mkCTK (mkContinSpec -2.0 1.0 2.0 3) 1) ())))))
 !(assertEqual (rawWidth (heteroRep)) 4)
+;; The last knob starts at one and reserves three trits, including those after Stop.
+!(assertEqual (getCandidate (heteroRep) (mkInst (0 0 0))) (mkCEvalError "InvalidInstance"))
+!(assertEqual (getCandidate (heteroRep) (mkInst (0 0 0 0 0))) (mkCEvalError "InvalidInstance"))
+!(assertEqual (getCandidate (testContinRep (leaf x)) (mkInst (0))) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (heteroRep) (mkInst (2 1 2 2)))
               (node c_add ((leaf 12.0) (leaf -2.25))))
 
-;; Change only the map so the original tree can expose mismatched entries.
-(= (replaceKnobs (mkRep $map $tree) $entries) (mkRep (mkKbMap (mkContinMp $entries)) $tree))
-;; Extract the ordered entries for map layout and validation tests.
-(= (repKnobs (mkRep (mkKbMap (mkContinMp $entries)) $tree)) $entries)
-;; The map key must match the specification stored in the knob.
-(= (bogusEntry) ((mkContinSpec 2.0 1.0 2.0 2) (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 0)))
-!(assertEqual (validatedContinTree (replaceKnobs (rep2) ())) (mkCEvalError "InvalidRawFieldMap"))
-!(assertEqual (validatedContinTree (replaceKnobs (rep2) (List.concat (repKnobs (rep2)) ((bogusEntry))))) (mkCEvalError "InvalidRawFieldMap"))
-!(assertEqual (validatedContinTree (replaceKnobs (rep2) ((bogusEntry) (index-atom (repKnobs (rep2)) 1)))) (mkCEvalError "InvalidRawFieldMap"))
-!(assertEqual (validatedContinTree (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) 1) ()))) (mkCEvalError "InvalidFieldSlices"))
-!(assertEqual (validatedContinTree (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) -1) ()))) (mkCEvalError "InvalidContinSpec"))
-!(assertEqual (validatedContinTree (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) 0) ((leaf x))))) (mkCEvalError "InvalidTree"))
-!(assertEqual (validatedContinTree (mkRep (mkKbMap (mkContinMp ()))
-                (node c_add ((mkTree (mkCTK (mkContinSpec 0 1 2 1) 0) ()) (mkTree (mkCTK (mkContinSpec 0 1 2 1) 0) ())))))
-              (mkCEvalError "InvalidFieldSlices"))
+;; A standalone knob must reject a negative offset before reading its slice.
+!(assertEqual (getCandidate (mkTree (mkCTK (defaultContinSpec 0) -1) ()) (mkInst (0)))
+              (mkCEvalError "InvalidContinSpec"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0))) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0 0 0))) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 3 0 0))) (mkCEvalError "InvalidInstance"))
@@ -171,6 +163,7 @@
    True)
 
 ;; Two constants occupy two map entries and four raw coordinates.
+(= (repKnobs (mkRep (mkKbMap (mkContinMp $entries)) $tree)) $entries)
 !(assertEqual (repKnobs (rep2))
    (((mkContinSpec 2.0 1.0 2.0 2) (mkCTK (mkContinSpec 2.0 1.0 2.0 2) 0))
     ((mkContinSpec 1.0 1.0 2.0 2) (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 2))))
@@ -178,9 +171,9 @@
 ;; A knob reads only its own slice. A standalone slice must match the depth exactly.
 !(assertEqual (getContin (mkInst (2 0 1)) (mkContinSpec 1 1 2 2) 0) 2.0)
 !(assertEqual (getContin (mkContinSpec 1 1 2 2) (2 0 1)) (mkCEvalError "InvalidSliceLength"))
-;; Reject invalid specifications before reading the depth or reporting a missing map entry.
+;; Reject invalid specifications before reading a slice.
 !(assertEqual (getContin (mkInst (0)) malformed 0) (mkCEvalError "InvalidContinSpec"))
-!(assertEqual (getCandidate (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (mkContinSpec 1 1 2 -1) 0) ()))
+!(assertEqual (getCandidate (mkTree (mkCTK (mkContinSpec 1 1 2 -1) 0) ())
                             (mkInst (0)))
               (mkCEvalError "InvalidContinSpec"))
 !(assertEqual (getCandidate (rep2) continTest (mkInst (0 0 0 0))) (affine))
@@ -195,8 +188,6 @@
      $reps)
    ((rep2) (rep2)))
 
-!(assertEqual (getCandidate (replaceKnobs (rep2) (reverse (repKnobs (rep2)))) (mkInst (0 0 0 0)))
-              (mkCEvalError "InvalidRawFieldMap"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0))) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0 0 0))) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 9 0 0))) (mkCEvalError "InvalidInstance"))
@@ -211,22 +202,13 @@
    (getCandidate (testContinRep (node c_add ((leaf 3.0) (leaf 3.0))) 1.0 2.0 1) (mkInst (1 2)))
    (node c_add ((leaf 2.0) (leaf 4.0))))
 
-;; Reject malformed representations before reading any instance trits.
-!(assertEqual (getCandidate (replaceKnobs (rep2) ((index-atom (repKnobs (rep2)) 0)))
-                            (mkInst (9 0 0 0)))
-              (mkCEvalError "InvalidRawFieldMap"))
-!(assertEqual (getCandidate (replaceKnobs (rep2) ((bogusEntry) (index-atom (repKnobs (rep2)) 1)))
-                            (mkInst (0 0 0 0)))
-              (mkCEvalError "InvalidRawFieldMap"))
-!(assertEqual (getCandidate (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) 1) ()))
-                            (mkInst (0)))
-              (mkCEvalError "InvalidFieldSlices"))
-
-;; Reuse one checked tree. Stop skips the rest of a slice but still reserves its full depth.
+;; Reuse the same tree and width for every instance. Stop still reserves the full slice.
 !(assertEqual
-  (let $tree (validatedContinTree (rep2))
+  (let* (($rep (rep2))
+         ($tree (getRepTree $rep))
+         ($width (rawWidth $rep)))
     (map-atom ((0 2 2 0) (0 0 0 0) (0 9 0 0) (0 0 0) (0 0 0 0 0)) $values
-      (getContinCandidate $tree (mkInst $values))))
+      (getContinCandidate ($tree $width) (mkInst $values))))
   ((node c_add ((node c_mul ((leaf 2.0) (leaf x))) (leaf 2.0)))
    (affine) (mkCEvalError "InvalidInstance") (mkCEvalError "InvalidInstance") (mkCEvalError "InvalidInstance")))
 

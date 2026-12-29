@@ -59,6 +59,13 @@
 ;; Returns: The zero-based start index.
 (= (getKnobIndex (mkCTK $spec $start)) $start)
 
+;; The builder orders contiguous slices by start index. Stop still reserves the full slice.
+(= (getContinWidth (mkContinMp $entries))
+   (if (== $entries ())
+       0
+       (let ($spec $knob) (index-atom $entries (- (size-atom $entries) 1))
+         (+ (getKnobIndex $knob) (getContinDepth $spec)))))
+
 ;; Require finite parameters, a positive step and expansion, and a positive integer depth.
 ;; Check numeric types before comparisons because and evaluates both arguments.
 ;; $spec -- Continuous search parameters.
