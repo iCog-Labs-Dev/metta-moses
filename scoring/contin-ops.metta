@@ -153,8 +153,8 @@
 (= (c_add $args) (applyContin c_add $args))
 
 ;; Multiply operands from left to right.
-;; Returns: A fold from one that stops on zero or error.
-(= (continOperator c_mul) (mkContinOperator oneOrMore (mkFold (mkCEvalOk 1.0) isNonZeroResult)))
+;; Returns: A fold from the first factor that stops on zero or error.
+(= (continOperator c_mul) (mkContinOperator oneOrMore (mkFoldFirst isNonZeroResult)))
 
 ;; Apply one factor to the row's product.
 ;; $args -- Running product and next factor as tagged results.

@@ -160,6 +160,10 @@
      (collapse (match &continSubtreeCache (subtree $key $values) $values)))
    ())
 
+;; A single factor supplies the whole product. A zero first factor skips the missing label.
+!(assertEqual (continEval (opTree c_mul ((valueTree 3))) ()) (mkCEvalOk 3.0))
+!(assertEqual (continEval (opTree c_mul ((valueTree 0) (valueTree missing))) ()) (mkCEvalOk 0.0))
+
 ;; A numeric root and a target-only table still produce one knob in each deme.
 !(assertEqual
    (let* (($root (valueTree 2.0))
