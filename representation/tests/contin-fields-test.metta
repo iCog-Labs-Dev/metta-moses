@@ -126,8 +126,8 @@
 ;; Combine depths one and three to test the boundary between unequal slices.
 (= (heteroRep)
    (mkRep (mkKbMap (mkContinMp
-       (((mkContinSpec 10.0 2.0 1.0 1) (mkContinOwner (mkNodeId (1)) (mkCTK (mkContinSpec 10.0 2.0 1.0 1) 0)))
-        ((mkContinSpec -2.0 1.0 2.0 3) (mkContinOwner (mkNodeId (2)) (mkCTK (mkContinSpec -2.0 1.0 2.0 3) 1))))))
+       (((mkContinSpec 10.0 2.0 1.0 1) (mkCTK (mkContinSpec 10.0 2.0 1.0 1) 0))
+        ((mkContinSpec -2.0 1.0 2.0 3) (mkCTK (mkContinSpec -2.0 1.0 2.0 3) 1)))))
      (node c_add ((mkTree (mkCTK (mkContinSpec 10.0 2.0 1.0 1) 0) ())
                   (mkTree (mkCTK (mkContinSpec -2.0 1.0 2.0 3) 1) ())))))
 !(assertEqual (rawWidth (heteroRep)) 4)
@@ -138,8 +138,8 @@
 (= (replaceKnobs (mkRep $map $tree) $entries) (mkRep (mkKbMap (mkContinMp $entries)) $tree))
 ;; Extract the ordered entries for map layout and validation tests.
 (= (repKnobs (mkRep (mkKbMap (mkContinMp $entries)) $tree)) $entries)
-;; Keep the first knob and its index but give it an incorrect owner.
-(= (bogusEntry) ((mkContinSpec 2.0 1.0 2.0 2) (mkContinOwner bogus (mkCTK (mkContinSpec 2.0 1.0 2.0 2) 0))))
+;; The map key must match the specification stored in the knob.
+(= (bogusEntry) ((mkContinSpec 2.0 1.0 2.0 2) (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 0)))
 !(assertEqual (validatedContinTree (replaceKnobs (rep2) ())) (mkCEvalError "InvalidRawFieldMap"))
 !(assertEqual (validatedContinTree (replaceKnobs (rep2) (List.concat (repKnobs (rep2)) ((bogusEntry))))) (mkCEvalError "InvalidRawFieldMap"))
 !(assertEqual (validatedContinTree (replaceKnobs (rep2) ((bogusEntry) (index-atom (repKnobs (rep2)) 1)))) (mkCEvalError "InvalidRawFieldMap"))
@@ -173,8 +173,8 @@
 
 ;; Two constants occupy two map entries and four raw coordinates.
 !(assertEqual (repKnobs (rep2))
-   (((mkContinSpec 2.0 1.0 2.0 2) (mkContinOwner (mkNodeId (1 1)) (mkCTK (mkContinSpec 2.0 1.0 2.0 2) 0)))
-    ((mkContinSpec 1.0 1.0 2.0 2) (mkContinOwner (mkNodeId (2)) (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 2)))))
+   (((mkContinSpec 2.0 1.0 2.0 2) (mkCTK (mkContinSpec 2.0 1.0 2.0 2) 0))
+    ((mkContinSpec 1.0 1.0 2.0 2) (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 2))))
 !(assertEqual (getContin (mkInst (0 0 2 0)) (mkContinSpec 1.0 1.0 2.0 2) 2) (mkCEvalOk 2.0))
 ;; A knob reads only its own slice. A standalone slice must match the depth exactly.
 !(assertEqual (getContin (mkInst (2 0 1)) (mkContinSpec 1 1 2 2) 0) (mkCEvalOk 2.0))

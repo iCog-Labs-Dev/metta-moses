@@ -22,11 +22,9 @@
 
 (= (getContinDepth (mkContinSpec $mean $step $exp $depth)) $depth)
 
-;; The tree stores the first raw index. The map also records the node path.
+;; The raw offset distinguishes equal constants at different tree positions.
 (: ContinTreeKnob Type)
 (: mkCTK (-> ContinSpec Number ContinTreeKnob))
-(: ContinOwner Type)
-(: mkContinOwner (-> NodeId ContinTreeKnob ContinOwner))
 (: ContinMap Type)
 (: mkContinMp (-> (List Atom) ContinMap))
 
@@ -35,12 +33,6 @@
 ;; $start -- First raw index of the knob.
 ;; Returns: The continuous specification.
 (= (getKnobSpec (mkCTK $spec $start)) $spec)
-
-;; Expose the same specification when pairing an owner with its map key.
-;; $owner -- Identifier of the owning node.
-;; $knob -- Continuous tree knob.
-;; Returns: The specification of the owned knob.
-(= (getKnobSpec (mkContinOwner $owner $knob)) (getKnobSpec $knob))
 
 ;; Locate the first trit of this knob in the instance.
 ;; $spec -- Continuous search parameters.
