@@ -22,19 +22,6 @@
        (continStepper $spec $trits)
        (mkCEvalError "InvalidContinSpec")))
 
-;; Require finite parameters, a positive step and expansion, and a positive integer depth.
-;; Check numeric types before comparisons because and evaluates both arguments.
-;; $spec -- Continuous search parameters.
-;; Returns: True if all search parameters are valid.
-(= (isContinSpecValid $spec)
-   (case $spec
-     (
-      ((mkContinSpec $mean $step $exp $depth)
-       (if (and (isFiniteNumber $mean) (and (isFiniteNumber $step) (isFiniteNumber $exp)))
-           (and (and (> $step 0) (> $exp 0)) (if (isFiniteInteger $depth) (> $depth 0) False))
-           False))
-      ($bad False))))
-
 ;; Check all trits, including those after Stop.
 ;; $trits -- Trits in slice order.
 ;; Returns: True if every trit is Stop, Left or Right.

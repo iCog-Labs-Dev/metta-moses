@@ -5,7 +5,6 @@
 !(import! &self ../../utilities/list-methods)
 !(import! &self ../knob-representation)
 !(import! &self ../../scoring/contin-ops)
-!(import! &self ../contin-spec)
 !(import! &self ../contin-stepper)
 !(import! &self ../add-logical-knobs)
 !(import! &self ../build-contin)
