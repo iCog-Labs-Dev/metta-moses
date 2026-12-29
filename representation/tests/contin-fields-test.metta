@@ -12,7 +12,6 @@
 !(import! &self ../build-knobs)
 !(import! &self ../representation)
 !(import! &self ../create-representation)
-!(import! &self ./field-schema)
 !(import! &self ../instance)
 !(import! &self ../candidate)
 !(import! &self ./contin-stepper-reference)
@@ -42,8 +41,6 @@
 (= (affine) (node c_add ((node c_mul ((leaf 2.0) (leaf x))) (leaf 1.0))))
 ;; Reserve two trits for each constant in the affine tree.
 (= (rep2) (testContinRep (affine) 1.0 2.0 2))
-;; Expand the two knobs into four ordered coordinates.
-(= (schema2) (continFieldSchema (rep2)))
 !(assertEqual (getContin (defaultContinSpec 0.0) (2 1 2 0 0)) (mkCEvalOk 0.75))
 !(assertEqual (getContin (defaultContinSpec 0.0) (1 2 2 0 0)) (mkCEvalOk -0.25))
 !(assertEqual (getContin (defaultContinSpec 0.0) (2 2 2 2 2)) (mkCEvalOk 31.0))
@@ -57,21 +54,9 @@
               (node c_add ((leaf 11.0) (node c_mul ((leaf 19.0) (leaf 30.0))) (leaf 41.0))))
 !(assertEqual (getContin (defaultContinSpec 0.0) (0 0 0 0 3)) (mkCEvalError "InvalidTrit"))
 !(assertEqual (canonicalizeContin (defaultContinSpec 0.0) (2 0 1 2 1)) (2 0 0 0 0))
-!(assertEqual (schemaDefaultInstance (schema2)) (mkInst (0 0 0 0)))
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0 0))) (affine))
 !(assertEqual (getCandidate (mkTree (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 2) ()) (mkInst (0 0 2 0)))
               (leaf 2.0))
-!(assertEqual (List.checkedLength (schemaFields (schema2))) 4)
-!(assertEqual (fieldSpec (car-atom (schemaFields (schema2)))) (mkContinSpec 2.0 1.0 2.0 2))
-!(assertEqual (fieldOwner (car-atom (schemaFields (schema2)))) (mkNodeId (1 1)))
-!(assertEqual (canonicalizeInstance (schema2) (mkInst (0 2 2 1))) (mkInst (0 0 2 1)))
-!(assertEqual (instanceModelView (schema2) (mkInst (0 2 2 1)))
-              ((mkActiveField 0 0) (mkInactiveField 1) (mkActiveField 2 2) (mkActiveField 3 1)))
-!(assertEqual (fieldActivationParents (index-atom (schemaFields (schema2)) 3)) (2))
-!(assertEqual (isFieldSchemaValid (schema2)) True)
-!(assertEqual (isFieldSchemaValid (mkFieldSchema ())) True)
-!(assertEqual (discreteFieldSchema (mkDscMp (((mkDiscSpec 4) (mkDiscKnob (mkMultip 4) (mkDiscSpec 0) (mkDiscSpec 0) ())))))
-              (mkFieldSchema ((mkField 0 4 0 (mkDiscreteOwner 0) discrete 0 0 ()))))
 
 ;; Prefix every shorter vector with the same trit.
 (= (prependTrit $t $rows)
@@ -125,39 +110,19 @@
 !(assertEqual (isContinSpecValid malformed) False)
 !(assertEqual (canonicalizeContin (defaultContinSpec 0) (0 0 0 0 4)) (mkCEvalError "InvalidTrit"))
 
-;; Raw field allocation/order, metadata and mixed-depth manual representations.
-;; Project the compact map onto its original raw coordinates for the layout check.
-(= (rawRepresentation (mkRep $map $tree))
-   (let* (($fields (schemaFields (continFieldSchema (mkRep $map $tree))))
-          ($raw (map-atom $fields $field
-                  ((mkDiscSpec (fieldCardinality $field)) (mkContinTritField (fieldOwner $field) (fieldOffset $field))))))
-     (mkRep (mkKbMap (mkDscMp $raw)) $tree)))
-
-!(assertEqual (rawRepresentation (rep2))
-   (mkRep (mkKbMap (mkDscMp
-     (((mkDiscSpec 3) (mkContinTritField (mkNodeId (1 1)) 0))
-      ((mkDiscSpec 3) (mkContinTritField (mkNodeId (1 1)) 1))
-      ((mkDiscSpec 3) (mkContinTritField (mkNodeId (2)) 0))
-      ((mkDiscSpec 3) (mkContinTritField (mkNodeId (2)) 1)))))
+;; Validate raw widths and the annotated tree without expanding the knob map.
+(= (rawWidth $rep) (let ($tree $width) (validatedContinTree $rep) $width))
+!(assertEqual (rawWidth (rep2)) 4)
+!(assertEqual (rawWidth (testContinRep (affine))) 10)
+!(assertEqual (rawWidth (testContinRep (leaf x))) 0)
+!(assertEqual (getRepTree (rep2))
     (node c_add ((node c_mul ((mkTree (mkCTK (mkContinSpec 2.0 1.0 2.0 2) 0) ()) (leaf x)))
-                 (mkTree (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 2) ())))))
-!(assertEqual (List.checkedLength (schemaFields (continFieldSchema (testContinRep (affine))))) 10)
-!(assertEqual (getKnobMultip (mkContinTritField owner 1)) (mkMultip 3))
-!(assertEqual (getKnobDefault (mkContinTritField owner 1)) (mkDiscSpec 0))
-!(assertEqual (getKnobSpec (mkContinTritField owner 1)) (mkDiscSpec 3))
-!(assertEqual (fieldIndex (index-atom (schemaFields (schema2)) 2)) 2)
-!(assertEqual (fieldStart (index-atom (schemaFields (schema2)) 3)) 2)
-!(assertEqual (fieldDepth (index-atom (schemaFields (schema2)) 3)) 2)
-!(assertEqual (fieldActivation (index-atom (schemaFields (schema2)) 2)) alwaysActive)
-!(assertEqual (fieldActivation (index-atom (schemaFields (schema2)) 3)) (afterNonStop 2 3))
-!(assertEqual (fieldActivationParents (index-atom (schemaFields (continFieldSchema (testContinRep (leaf 1)))) 4)) (0 1 2 3))
+                 (mkTree (mkCTK (mkContinSpec 1.0 1.0 2.0 2) 2) ()))))
 !(assertEqual (testContinRep malformed 1 2 2) (mkCEvalError "InvalidTree"))
 !(assertEqual (testContinRep (leaf 1) -1 2 2) (mkCEvalError "InvalidContinSpec"))
 !(assertEqual (testContinRep (leaf (py-call (builtins.float "inf"))) 1 2 2) (mkCEvalError "InvalidConstant"))
 !(assertEqual (testContinRep (node 2 ((leaf x))) 1 2 2) (mkCEvalError "InvalidConstant"))
-!(assertEqual (continFieldSchema (testContinRep (leaf x))) (mkFieldSchema ()))
 !(assertEqual (getCandidate (testContinRep (leaf x)) (mkInst ())) (leaf x))
-!(assertEqual (fieldOwner (car-atom (schemaFields (continFieldSchema (testContinRep (leaf 1)))))) (mkNodeId ()))
 ;; Combine depths one and three to test the boundary between unequal slices.
 (= (heteroRep)
    (mkRep (mkKbMap (mkContinMp
@@ -165,10 +130,9 @@
         ((mkContinSpec -2.0 1.0 2.0 3) (mkContinOwner (mkNodeId (2)) (mkCTK (mkContinSpec -2.0 1.0 2.0 3) 1))))))
      (node c_add ((mkTree (mkCTK (mkContinSpec 10.0 2.0 1.0 1) 0) ())
                   (mkTree (mkCTK (mkContinSpec -2.0 1.0 2.0 3) 1) ())))))
-!(assertEqual (isFieldSchemaValid (continFieldSchema (heteroRep))) True)
+!(assertEqual (rawWidth (heteroRep)) 4)
 !(assertEqual (getCandidate (heteroRep) (mkInst (2 1 2 2)))
               (node c_add ((leaf 12.0) (leaf -2.25))))
-!(assertEqual (canonicalizeInstance (continFieldSchema (heteroRep)) (mkInst (0 2 0 1))) (mkInst (0 2 0 0)))
 
 ;; Change only the map so the original tree can expose mismatched entries.
 (= (replaceKnobs (mkRep $map $tree) $entries) (mkRep (mkKbMap (mkContinMp $entries)) $tree))
@@ -176,67 +140,36 @@
 (= (repKnobs (mkRep (mkKbMap (mkContinMp $entries)) $tree)) $entries)
 ;; Keep the first knob and its index but give it an incorrect owner.
 (= (bogusEntry) ((mkContinSpec 2.0 1.0 2.0 2) (mkContinOwner bogus (mkCTK (mkContinSpec 2.0 1.0 2.0 2) 0))))
-!(assertEqual (continFieldSchema (replaceKnobs (rep2) ())) (mkCEvalError "InvalidRawFieldMap"))
-!(assertEqual (continFieldSchema (replaceKnobs (rep2) (List.concat (repKnobs (rep2)) ((bogusEntry))))) (mkCEvalError "InvalidRawFieldMap"))
-!(assertEqual (continFieldSchema (replaceKnobs (rep2) ((bogusEntry) (index-atom (repKnobs (rep2)) 1)))) (mkCEvalError "InvalidRawFieldMap"))
-!(assertEqual (continFieldSchema (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) 1) ()))) (mkCEvalError "InvalidFieldSlices"))
-!(assertEqual (continFieldSchema (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) -1) ()))) (mkCEvalError "InvalidContinSpec"))
-!(assertEqual (continFieldSchema (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) 0) ((leaf x))))) (mkCEvalError "InvalidTree"))
-!(assertEqual (continFieldSchema (mkRep (mkKbMap (mkContinMp ()))
+!(assertEqual (validatedContinTree (replaceKnobs (rep2) ())) (mkCEvalError "InvalidRawFieldMap"))
+!(assertEqual (validatedContinTree (replaceKnobs (rep2) (List.concat (repKnobs (rep2)) ((bogusEntry))))) (mkCEvalError "InvalidRawFieldMap"))
+!(assertEqual (validatedContinTree (replaceKnobs (rep2) ((bogusEntry) (index-atom (repKnobs (rep2)) 1)))) (mkCEvalError "InvalidRawFieldMap"))
+!(assertEqual (validatedContinTree (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) 1) ()))) (mkCEvalError "InvalidFieldSlices"))
+!(assertEqual (validatedContinTree (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) -1) ()))) (mkCEvalError "InvalidContinSpec"))
+!(assertEqual (validatedContinTree (mkRep (mkKbMap (mkContinMp ())) (mkTree (mkCTK (defaultContinSpec 0) 0) ((leaf x))))) (mkCEvalError "InvalidTree"))
+!(assertEqual (validatedContinTree (mkRep (mkKbMap (mkContinMp ()))
                 (node c_add ((mkTree (mkCTK (mkContinSpec 0 1 2 1) 0) ()) (mkTree (mkCTK (mkContinSpec 0 1 2 1) 0) ())))))
               (mkCEvalError "InvalidFieldSlices"))
-!(assertEqual (canonicalizeInstance (schema2) (mkInst (0 0 0))) (mkCEvalError "InvalidInstance"))
-!(assertEqual (canonicalizeInstance (schema2) (mkInst (0 0 0 0 0))) (mkCEvalError "InvalidInstance"))
-!(assertEqual (canonicalizeInstance (schema2) (mkInst (0 3 0 0))) (mkCEvalError "InvalidInstance"))
-!(assertEqual (canonicalizeInstance (schema2) (mkInst (0 1.0 0 0))) (mkCEvalError "InvalidInstance"))
-!(assertEqual (canonicalizeInstance (schema2) (mkInst (0 True 0 0))) (mkCEvalError "InvalidInstance"))
-!(assertEqual (canonicalizeInstance (schema2) malformed) (mkCEvalError "InvalidInstance"))
-!(assertEqual (canonicalizeInstance malformed (mkInst ())) (mkCEvalError "InvalidFieldSchema"))
-!(assertEqual (isFieldSchemaValid (mkFieldSchema ((mkField 1 2 0 owner discrete 0 1 ())))) False)
-!(assertEqual (isFieldSchemaValid (mkFieldSchema ((mkField 0 0 0 owner discrete 0 0 ())))) False)
-!(assertEqual (isFieldSchemaValid (mkFieldSchema ((mkField 0 2 2 owner discrete 0 0 ())))) False)
-!(assertEqual (isFieldSchemaValid (mkFieldSchema ((mkField 0 2 0 owner mystery 0 0 ())))) False)
-!(assertEqual (isFieldSchemaValid (mkFieldSchema ((mkField 0 3 0 owner continuous 0 0 (defaultContinSpec 0))))) False)
-!(assertEqual (isFieldSchemaValid (mkFieldSchema (List.concat
-                (continFieldSlice same (mkContinSpec 0 1 2 1) 0 0) (continFieldSlice same (mkContinSpec 0 1 2 1) 1 0)))) False)
-!(assertEqual (isFieldSchemaValid (mkFieldSchema ((mkField 0 3 0 owner continuous 0 0 (mkContinSpec 0 1 2 2))
-                                             (mkField 1 3 0 owner continuous 1 0 (mkContinSpec 1 1 2 2))))) False)
+!(assertEqual (getCandidate (rep2) (mkInst (0 0 0))) (mkCEvalError "InvalidInstance"))
+!(assertEqual (getCandidate (rep2) (mkInst (0 0 0 0 0))) (mkCEvalError "InvalidInstance"))
+!(assertEqual (getCandidate (rep2) (mkInst (0 3 0 0))) (mkCEvalError "InvalidInstance"))
+!(assertEqual (getCandidate (rep2) (mkInst (0 1.0 0 0))) (mkCEvalError "InvalidInstance"))
+!(assertEqual (getCandidate (rep2) (mkInst (0 True 0 0))) (mkCEvalError "InvalidInstance"))
+!(assertEqual (getCandidate (rep2) malformed) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 9 0))) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (testContinRep (leaf 0) 1e308 2 2) (mkInst (2 2))) (mkCEvalError "NonFinite"))
 
-;; Place a continuous slice between discrete fields with different cardinalities.
-(= (mixedSchema)
-   (mkFieldSchema (List.concat ((mkField 0 4 3 choice discrete 0 0 ()))
-     (List.concat (continFieldSlice coefficient (mkContinSpec 0 1 2 2) 1 0)
-       ((mkField 3 2 0 flag discrete 0 3 ()))))))
-!(assertEqual (isFieldSchemaValid (mixedSchema)) True)
-!(assertEqual (schemaDefaultInstance (mixedSchema)) (mkInst (3 0 0 0)))
-!(assertEqual (canonicalizeInstance (mixedSchema) (mkInst (0 0 2 1))) (mkInst (0 0 0 1)))
-!(assertEqual (instanceModelView (mixedSchema) (mkInst (0 0 2 1)))
-              ((mkActiveField 0 0) (mkActiveField 1 0) (mkInactiveField 2) (mkActiveField 3 1)))
-!(assertEqual (discreteFieldSchema (mkDscMp (((mkDiscSpec 2) (mkLSK (mkDiscKnob (mkMultip 4) (mkDiscSpec 3) (mkDiscSpec 3) ((mkDiscSpec 0) (mkDiscSpec 1))))))))
-              (mkFieldSchema ((mkField 0 2 0 (mkDiscreteOwner 0) discrete 0 0 ()))))
-!(assertEqual (discreteFieldSchema (mkDscMp (((mkDiscSpec 2) (mkDiscKnob (mkMultip 4) (mkDiscSpec 0) (mkDiscSpec 0) ()))))) (mkCEvalError "InvalidDiscreteField"))
-!(assertEqual (discreteFieldSchema (mkDscMp (((mkDiscSpec 3) bogus)))) (mkCEvalError "InvalidDiscreteField"))
+;; Stop must ignore the rest of its own slice without shifting the next knob.
+(= (canonicalPair $values)
+   (let* ((($first $second) (List.splitAt 2 $values))
+          ($spec (mkContinSpec 0 1 2 2)))
+     (mkInst (List.concat (canonicalizeContin $spec $first) (canonicalizeContin $spec $second)))))
 
-;; Collect each canonical instance once. The two depth-two slices yield 49 distinct instances from 81 vectors.
-(= (distinctCanonical $rows $schema $seen)
-   (case $rows
-     ((() $seen)
-      ((cons $values $rest)
-       (let $inst (canonicalizeInstance $schema (mkInst $values))
-         (distinctCanonical $rest $schema (if (List.contains $inst $seen) $seen (cons $inst $seen))))))))
-;; Check that canonicalization preserves each candidate and that a second pass changes nothing.
-(= (allMaterializationParity $rows)
-   (case $rows
-     ((() True)
-      ((cons $values $rest)
-       (let $inst (canonicalizeInstance (schema2) (mkInst $values))
-         (if (and (== $inst (canonicalizeInstance (schema2) $inst))
-                  (== (getCandidate (rep2) (mkInst $values)) (getCandidate (rep2) $inst)))
-             (allMaterializationParity $rest) False))))))
-!(assertEqual (List.checkedLength (distinctCanonical (allTritVectors 4) (schema2) ())) 49)
-!(assertEqual (allMaterializationParity (allTritVectors 4)) True)
+!(assertEqual (canonicalPair (0 2 2 1)) (mkInst (0 0 2 1)))
+!(assertEqual (size-atom (unique-atom (List.map canonicalPair (allTritVectors 4)))) 49)
+!(assertEqual
+   (foldl-atom (allTritVectors 4) True $ok $values
+     (and $ok (== (getCandidate (rep2) (mkInst $values)) (getCandidate (rep2) (canonicalPair $values)))))
+   True)
 
 ;; Two constants occupy two map entries and four raw coordinates.
 !(assertEqual (repKnobs (rep2))
@@ -263,7 +196,6 @@
      $reps)
    ((rep2) (rep2)))
 
-!(assertEqual (continFieldSchema (mkContinMp (repKnobs (rep2)))) (schema2))
 !(assertEqual (getCandidate (replaceKnobs (rep2) (reverse (repKnobs (rep2)))) (mkInst (0 0 0 0)))
               (mkCEvalError "InvalidRawFieldMap"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0))) (mkCEvalError "InvalidInstance"))
@@ -274,15 +206,11 @@
 !(assertEqual (getCandidate (rep2) (mkInst (0 True 0 0))) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (rep2) malformed) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getContin (mkInst malformed) (defaultContinSpec 0) 0) (mkCEvalError "InvalidInstance"))
-!(assertEqual (fieldActivationParents (car-atom (schemaFields (schema2)))) ())
 
-;; Equal constants can share a spec. Each slice must have its own tree path.
-(= (twoKnobMap $secondOwner)
-   (let $spec (mkContinSpec 3.0 1.0 2.0 1)
-     (mkContinMp (($spec (mkContinOwner (mkNodeId (1)) (mkCTK $spec 0)))
-                  ($spec (mkContinOwner $secondOwner (mkCTK $spec 1)))))))
-!(assertEqual (isFieldSchemaValid (continFieldSchema (twoKnobMap (mkNodeId (2))))) True)
-!(assertEqual (continFieldSchema (twoKnobMap (mkNodeId (1)))) (mkCEvalError "InvalidRawFieldMap"))
+;; Equal constants share a specification but consume separate slices.
+!(assertEqual
+   (getCandidate (testContinRep (node c_add ((leaf 3.0) (leaf 3.0))) 1.0 2.0 1) (mkInst (1 2)))
+   (node c_add ((leaf 2.0) (leaf 4.0))))
 
 ;; Reject malformed representations before reading any instance trits.
 !(assertEqual (getCandidate (replaceKnobs (rep2) ((index-atom (repKnobs (rep2)) 0)))

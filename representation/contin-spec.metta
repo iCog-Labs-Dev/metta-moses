@@ -47,25 +47,3 @@
 ;; $start -- First raw index of the knob.
 ;; Returns: The zero-based start index.
 (= (getKnobIndex (mkCTK $spec $start)) $start)
-
-;; Each expanded trit has three settings. Stop is the default.
-(: ContinTritField Type)
-(: mkContinTritField (-> Atom Number ContinTritField))
-
-;; Count the three choices for one trit, Stop, Left and Right.
-;; $owner -- Identifier of the owning node.
-;; $offset -- Zero-based position in the slice.
-;; Returns: mkMultip with cardinality three.
-(= (getKnobMultip (mkContinTritField $owner $offset)) (mkMultip 3))
-
-;; Use Stop as the initial setting for each trit.
-;; $owner -- Identifier of the owning node.
-;; $offset -- Zero-based position in the slice.
-;; Returns: mkDiscSpec with setting zero.
-(= (getKnobDefault (mkContinTritField $owner $offset)) (mkDiscSpec 0))
-
-;; Describe a single trit as a discrete field with three choices.
-;; $owner -- Identifier of the owning node.
-;; $offset -- Zero-based position in the slice.
-;; Returns: mkDiscSpec with cardinality three.
-(= (getKnobSpec (mkContinTritField $owner $offset)) (mkDiscSpec 3))
