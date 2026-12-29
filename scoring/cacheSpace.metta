@@ -18,20 +18,31 @@
 !(bind! &candidateScoreCache (new-space))
 
 ;; Return a cached complete-program score for this context, or () on a miss.
+;; Boosting bypasses this cache because the row weights change after promotion.
+;; The fixed CTable still allows reuse of subtree predictions.
 (= (cachedCandidateScore $context $tree)
-   (let $matches
-        (collapse
-          (match &candidateScoreCache
-                 (candidateScore $context $tree $score)
-                 $score))
-     (if (== $matches ()) () (car-atom $matches))))
+   (case $context
+     ((((mkAdaBoostScorer $table $ensemble) $complexityRatio) ())
+      (((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $complexityRatio) ())
+      ($other
+       (let $matches
+            (collapse
+              (match &candidateScoreCache
+                     (candidateScore $context $tree $score)
+                     $score))
+         (if (== $matches ()) () (car-atom $matches)))))))
 
 ;; Store a complete-program score only when the context/tree key is new.
+;; For boosting, return success without storing a score.
 (= (cacheCandidateScore $context $tree $score)
-   (if (== (cachedCandidateScore $context $tree) ())
-       (add-atom &candidateScoreCache
-                 (candidateScore $context $tree $score))
-       True))
+   (case $context
+     ((((mkAdaBoostScorer $table $ensemble) $complexityRatio) True)
+      (((mkExactExpertScorer $table $activationParams $ensemble $wnorm) $complexityRatio) True)
+      ($other
+       (if (== (cachedCandidateScore $context $tree) ())
+           (add-atom &candidateScoreCache
+                     (candidateScore $context $tree $score))
+           True)))))
 
 ;; Remove every atom from a cache space. Collapse the matches first, then
 ;; remove: never change the space while match iterates it. (clearSpace in

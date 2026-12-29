@@ -1,10 +1,5 @@
-;; Precision Scorer Implementation for Hill Climbing Feature Selection
-
-;; IMPORTANT NOTE: This implementation focuses specifically on the 
-;; best_possible_bscore() method from MOSES, which is used for feature
-;; selection in hill climbing. The full precision_bscore class in MOSES
-;; also includes functionality for scoring actual combo trees against
-;; data tables, but that is not implemented here.
+;; Boolean precision scoring for candidate trees and feature selection.
+;; Candidate scoring follows precision_bscore::do_score without time scoring.
 
 
 ;; CountRow: Updates pattern (pos neg) weights in $acc for one transposed row ($w $target . $inputPattern).
@@ -245,9 +240,14 @@
                        (if (> $activation $maxActivation)
                            (/ (- $activation $maxActivation) (- 1.0 $maxActivation))
                            0.0))
-         (if (== $dst 0.0)
-             0.0
-             (* $activationPressure (log-math 2.718 (- 1.0 $dst))))))) ;; Apply logarithmic penalty
+         (case $dst
+           ((0.0 0.0)
+            ;; At zero activation with a positive minimum, the entire minimum is missed.
+            ;; Then dst = 1 and classic precision_bscore::get_activation_penalty evaluates log(0).
+            ;; C++ returns negative infinity. SWI-Prolog raises an arithmetic error.
+            ;; Use the finite score floor so flat scoring can finish for an empty ensemble.
+            (1.0 -1.0000000000000001e308)
+            ($other (* $activationPressure (log-math 2.718 (- 1.0 $dst)))))))))
 
 
 ;; This finds the theoretical maximum precision score achievable by any
@@ -306,7 +306,7 @@
       
              (if (>= $newActive (* $totalWeight $minAct)) ;; break when min_activation is reached
                $updatedBest
-               (bestPossibleBScore $rest $newSao $newActive $totalWeight $minAct $maxAct $actPressure $updatedBest)
+                (bestPossibleBScore $rest $newSao $newActive $totalWeight $minAct $maxAct $actPressure $updatedBest)
              )
          ))
 
@@ -341,6 +341,136 @@
          )
      (bestPossibleBScore $precisionRows 0.0 0.0 $totalWeight $minActivation $maxActivation
                          $activationPressure -1.0000000000000001e308)))
+
+;; Build the non-temporal Boolean precision vector from classic precision_bscore::do_score.
+;;
+;; Mathematical explanation
+;; A selected pattern starts with half the difference between its positive and negative mass.
+;; Dividing the sum by selected mass gives precision minus 0.5, so append a 0.5 correction.
+;; If the tree selects no mass, its precision is zero and the correction slot is also zero.
+;;
+;; Scoring modes
+;; - Flat scores the original data and appends the activation penalty for the combined model.
+;; - Weighted divides by the training-weighted selected mass. sumBScore applies the same
+;;   weights to the corresponding pattern entries before adding the correction.
+;;   The training vector leaves out the activation penalty so a narrow exact rule can stay competitive.
+;;
+;; Parameters
+;;   $tree - Boolean selector. A True result selects the corresponding compressed pattern.
+;;   $table - CTable with the feature labels, outcome masses and total sample mass.
+;;   $minAct and $maxAct - Acceptable coverage bounds. $pressure controls the penalty strength.
+;;   $mode - Flat for evaluation or (Weighted $weights) for training in CTable order.
+;; Returns one score per CTable pattern, the precision correction, and a penalty in Flat mode.
+(= (scorePrecisionTree $tree $table ($minAct $maxAct $pressure) $mode)
+   (let* ((($scores $selectedMasses $active) (collectPrecisionRows $table $tree))
+          ($entries
+           (if (> $active 0.0)
+               (let $divisor
+                 (case $mode
+                   ((Flat $active)
+                    ((Weighted $weights) (List.sum (List.zipWith * $weights $selectedMasses)))))
+                 (List.append 0.5 (map-atom $scores $score (/ $score $divisor))))
+               (List.append 0.0 $scores))))
+     ;; Flat evaluation includes the coverage constraint. Training allows
+     ;; narrow selectors so several exact rules can be combined later.
+     (case $mode
+       ((Flat (let $activation (/ $active (getCTableTotalWeight $table))
+                (mkBScore (List.append
+                  (getActivationPenalty $activation $minAct $maxAct $pressure)
+                  $entries))))
+        ((Weighted $weights) (mkBScore $entries))))))
+
+;; Collect the row-level inputs for scorePrecisionTree in CTable order.
+;;
+;; Row calculation
+;; Evaluate the selector once across the input columns. A selected pattern contributes
+;; (positive mass - negative mass) / 2 and its mass is positive mass + negative mass.
+;; Unselected patterns keep a zero in both lists so each position still matches its training weight.
+;;
+;; Parameters
+;;   (mkCTable $map $labels $totalWeight) - Map from features to (positive mass, negative mass).
+;;   $tree - Boolean selector to evaluate against those feature patterns.
+;; Returns (pattern contributions, selected pattern masses, total selected mass).
+(= (collectPrecisionRows (mkCTable $map $labels $totalWeight) $tree)
+   (let* (($rows (Map.items $map))
+          ($patterns (Map.keys $map))
+          ($size (Map.length $map))
+          ($features (List.takeN (- (size-atom $labels) 1) $labels))
+          ;; Classic evaluates the childless AND seed to the operator itself.
+          ;; The precision selector requires literal True, so this seed selects nothing.
+          ($selected (if (== $tree (mkTree (mkNode AND) ()))
+                         (List.repeat $size False)
+                         (evalSubtree (preOrderExp $tree)
+                           (mkITable (transposeCols $patterns) $features) $size)))
+          ($stats (map-atom (List.zip $selected $rows) ($pick ($pattern ($pos $neg)))
+                    (if $pick ((sumOutputs $pos $neg) (+ $pos $neg)) (0.0 0.0))))
+          ($scores (map-atom $stats ($score $mass) $score))
+          ($masses (map-atom $stats ($score $mass) $mass)))
+     ($scores $masses (List.sum $masses))))
+
+;; Measure whether a candidate selects only positive outcomes, as in classic get_error(tree).
+;;
+;; Error calculation
+;; The pattern entries sum to precision minus 0.5 for a nonempty selection. Subtract their
+;; sum from 0.5 to get the selection error. An exact selector gives zero, and a tree that
+;; selects nothing gives 0.5. Exclude the trailing correction and activation penalty so a narrow
+;; selector can qualify on the correctness of its own selections.
+;;
+;; Parameters
+;;   mkExactExpertScorer - Supplies the original table and activation parameters for Flat scoring.
+;;   $tree - Candidate selector under consideration for admission.
+;; Returns the flat selection error.
+(= (getExactExpertError (mkExactExpertScorer $table $activationParams $ensemble $wnorm) $tree)
+   (let (mkBScore $entries) (scorePrecisionTree $tree $table $activationParams Flat)
+     (- 0.5 (List.sum (List.takeN (Map.length (getCTableMap $table)) $entries)))))
+
+;; Update exact-expert training weights as in classic precision_bscore::update_weights.
+;;
+;; Normalization
+;; 1. Multiply the current weights by wnorm to recover their previous masses.
+;; 2. Apply factors below one to lower the masses of correctly selected patterns.
+;; 3. Rescale so the weights sum to the number of patterns. Save the inverse of that scale
+;;    so the next promotion can recover the current masses before applying its factors.
+;;
+;; Parameters
+;;   $weights - Current normalized training weights in CTable pattern order.
+;;   $wnorm - Factor that undoes the preceding normalization. Starts at 1.0.
+;;   $factors - One factor per pattern. A factor greater than or equal to one leaves its mass alone.
+;; Returns (normalized weights, inverse of the new scale) or a weight-array size error.
+(= (updatePrecisionWeights $weights $wnorm $factors)
+   (let $size (size-atom $weights)
+     (if (== $size (size-atom $factors))
+         (let* (($adjusted (map-atom (List.zip $weights $factors) ($weight $factor)
+                              (* (* $weight $wnorm) (if (< $factor 1.0) $factor 1.0))))
+                ($scale (/ $size (List.sum $adjusted))))
+           ((map-atom $adjusted $weight (* $weight $scale)) (/ 1.0 $scale)))
+         (Error $factors "Unexpected size of weight array!"))))
+
+;; Estimate the flat best score for the scorer's CTable and activation bounds.
+;;
+;; Calculation
+;; Classic precision_bscore::best_possible_bscore also adds patterns in decreasing precision
+;; until reaching minimum activation. Keep the best precision plus penalty seen in that scan.
+;; Ties follow insertion order here. Classic walks its multimap in reverse, so a tied pattern
+;; with a different mass can change the group that first reaches minimum activation.
+;;
+;; Parameters
+;;   mkExactExpertScorer - Supplies the CTable and activation bounds. The bound uses original mass.
+;; Returns a one-entry BScore. The scan starts at the same finite floor as feature selection.
+(= (bestPossibleScore (mkExactExpertScorer (mkCTable $map $labels $totalWeight)
+                       ($minAct $maxAct $pressure) $ensemble $wnorm))
+   (mkBScore ((bestPossibleBScore (createPrecisionRows $map) 0.0 0.0
+                $totalWeight $minAct $maxAct $pressure -1.0000000000000001e308))))
+
+;; Classic worst_possible_bscore returns a one-entry zero summary for diversity scaling.
+;; The seed needs its own pattern-aligned vector, so the precision problem scores it separately.
+(= (worstPossibleScore (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
+   (mkBScore (0.0)))
+
+;; Classic min_improv returns one divided by the original table's total sample mass.
+;; The problem setup uses this number as the minimum significant score improvement.
+(= (minImprove (mkExactExpertScorer $table $activationParams $ensemble $wnorm))
+   (/ 1.0 (getCTableTotalWeight $table)))
 
 ;; Extract selected features plus target column from full dataset
 ;; Input:

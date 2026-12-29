@@ -172,3 +172,7 @@
         ($tree (mkTree (mkNode A) ()))
        )
    (assertEqual (getCscore $ct $tree 2.0 &bscoreCache) (mkCscore -3.5 1 0.5 0.0 -4.0)))
+;; Archive rescoring changes the raw score from -1 to -3. The complexity and diversity
+;; penalties stay at 0.25 and 0.5, so the new penalized score is -3.75.
+!(assertEqual (setRawScore (mkCscore -1 2 0.25 0.5 -1.75) -3)
+   (mkCscore -3 2 0.25 0.5 -3.75))

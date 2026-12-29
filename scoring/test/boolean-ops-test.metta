@@ -137,3 +137,11 @@
    (assertEqual (colE $cand) (legacyColE $cand)))
 !(let $cand (quote (AND (OR A B) (OR C D)))
    (assertEqual (colE $cand) (legacyColE $cand)))
+;; Evaluate the wrapped AdaBoost vote on one row. Check a negative sum and a positive impulse.
+!(assertEqual
+   (evalSubtree (quote (greaterThanZero ((plus (-0.5 (times (0.5 (impulse (True)))))))))
+     (mkITable () ()) 1)
+   (False))
+!(assertEqual (evalSubtree (quote (greaterThanZero ((plus (-0.5 (impulse (True)))))))
+                (mkITable () ()) 1)
+   (True))

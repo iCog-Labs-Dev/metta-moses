@@ -107,6 +107,19 @@
 ;; (: getExemplarBScore (-> (Exemplar $a) BehavioralScore))
 (= (getExemplarBScore (mkExemplar $tree $demeId $cscore $bscore)) $bscore)
 
+;; Recompute the archive scores after promotion without rerunning the trees.
+;; Classic reference: moses/metapopulation/merging.cc, metapopulation::rescore.
+;;
+;; Parameters
+;;   $metaPop - Archive of exemplars with saved behavioral vectors and composite scores.
+;;   $weights - Updated training weights in the same CTable order as those vectors.
+;; Returns exemplars in input order with new raw and penalized scores. Each tree, deme ID,
+;; and vector is preserved. The boosted merge puts the results in score order before resizing.
+(= (rescoreMetapop $metaPop $weights)
+   (map-atom $metaPop (mkExemplar $tree $demeId $cscore $bscore)
+     (let $score (setRawScore $cscore (sumBScore $bscore $weights))
+       (mkExemplar $tree $demeId $score $bscore))))
+
 ;; Extract PenScore from Exemplar
 ;; Params:
 ;;   (Exemplar $a): exemplar 

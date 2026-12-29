@@ -14,11 +14,25 @@
 (= (OR  $args) (any $args))
 (= (NOT ($x))  (not $x))
 
+;; Evaluate the Combo vote operators emitted by getAdaBoostTree.
+;;
+;; Operators and inputs
+;; - impulse takes one Boolean child and maps True/False to 1.0/0.0.
+;; - times takes two numeric children, usually the member weight and centered impulse.
+;; - plus sums its numeric children. The empty list gives a zero vote.
+;; - greaterThanZero takes a numeric sum and returns True only for a positive vote.
+;; All arguments follow the wrapped child-list shape used by evalSubtree.
+(= (greaterThanZero ($value)) (> $value 0))
+(= (plus $args) (List.sum $args))
+(= (times ($left $right)) (* $left $right))
+(= (impulse ($value)) (if $value 1.0 0.0))
+
 ;; preOrderExp: Tree -> wrapped shape. Every operator node becomes
-;; (Op (children)); leaves stay label symbols; nullary AND/OR -> (Op ()), its
-;; identity. Emissions are quote-protected so the clauses cannot fire here.
+;; (Op (children)). Leaves stay label symbols. Nullary AND, OR and plus use
+;; (Op ()) to preserve their identity, including the sum for an empty ensemble.
+;; Emissions are quote-protected so the clauses cannot fire here.
 (= (preOrderExp (mkTree (mkNode $r) ()))
-   (if (once (is-member $r (quote (AND OR))))
+   (if (once (is-member $r (quote (AND OR plus))))
        (quote ($r ()))
        ;; A TRUE/FALSE leaf is not a column label: emit the Bool, which evalSubtree
        ;; short-circuits to a constant column (evalSubtree in scoring/fitness) with no &subtreeCache

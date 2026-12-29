@@ -29,6 +29,7 @@
 ;; -------- Flag dispatch --------
 
 ;; Tries to interpret $arg as --name=value; applies the override if so.
+;; Boost accepts True or 1. The classic --boost-promote spelling sets boostPromote.
 ;; Recognizes --help / -h and prints all registered parameters before
 ;; halting the process. Anything else is silently ignored so unrelated
 ;; argv entries (the script path, the -s flag, etc.) don't cause errors.
@@ -41,12 +42,13 @@
                      (case (parse-flag $chars)
                        (
                          ((flag $name $val)
-                          (if (== $name ignoreOps)
-                              (set-param $name (if (isExpression $val) 
-                                                    $val 
-                                                    (quote ($val))))
-                                                    
-                              (set-param $name $val)))
+                          (case $name
+                            ((boost (set-param boost (or (== $val True) (== $val 1))))
+                             (boost-promote (set-param boostPromote $val))
+                             ($other
+                              (if (== $name ignoreOps)
+                                  (set-param $name (if (isExpression $val) $val (quote ($val))))
+                                  (set-param $name $val))))))
                          ($_                ignored))))))))
 
 ;; -------- Help output --------

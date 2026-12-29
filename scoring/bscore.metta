@@ -11,6 +11,57 @@
 ;; (: sumBScore (-> BehavioralScore Number))
 (= (sumBScore (mkBScore $bs)) (List.sum $bs))
 
+;; Sum a behavioral vector under the current training weights.
+;; Classic reference: moses/scoring/scoring_base.cc, bscore_base::sum_bscore.
+;;
+;; Summation
+;; Multiply each pattern contribution by its training weight. Add any trailing score terms
+;; directly. For example, exact-expert precision keeps its 0.5 correction after the pattern entries.
+;;
+;; Parameters
+;;   (mkBScore $scores) - Pattern contributions followed by any unweighted offsets or penalties.
+;;   $weights - One training weight per CTable pattern, in the same order as the scores.
+;; Returns the weighted sum or an error when there are fewer score entries than weights.
+(= (sumBScore (mkBScore $scores) $weights)
+   (if (<= (size-atom $weights) (size-atom $scores))
+       (sumWeightedBScore $scores $weights 0.0)
+       (Error (mkBScore $scores) "Behavioral score too small!")))
+
+;; Accumulate weighted entries in $total. When $weights runs out, add the remaining $scores directly.
+;; AdaBoost normally has no trailing scores. Exact experts still have their precision offset.
+(= (sumWeightedBScore $scores () $total) (List.foldl + $total $scores))
+(= (sumWeightedBScore (cons $score $scores) (cons $weight $weights) $total)
+   (sumWeightedBScore $scores $weights (+ $total (* $score $weight))))
+
+;; Calculate AdaBoost candidate error from its saved Boolean losses.
+;; Classic reference: moses/scoring/bscores.cc, logical_bscore::get_error.
+;;
+;; Mathematical explanation
+;; A correct prediction contributes 0 and a miss contributes -w[i], so negating
+;; the weighted score gives the total weight of misses.
+;; Classic divides by the original pattern count. With all weights initially 1,
+;; this is the fraction of patterns missed. After reweighting without normalization,
+;; read it as missed weight per original pattern. The fraction of current weight
+;; missed would instead divide by sum(w). After a 1/4-error round, missing only
+;; the upweighted pattern gives sqrt(3)/4 = 0.433013 here and a current weight share of 0.5.
+;;
+;; Parameters
+;;   (mkBScore $scores) - Raw Boolean losses in CTable pattern order.
+;;   $weights - Current AdaBoost training weights for those patterns.
+;; Returns missed weight per original pattern, or a score-vector error.
+(= (getError (mkBScore $scores) $weights)
+   (let $total (sumBScore (mkBScore $scores) $weights)
+     (if-error $total $total (/ (- 0 $total) (size-atom $weights)))))
+
+;; Get the raw AdaBoost loss vector on the scorer's original table.
+;;
+;; Parameters
+;;   mkAdaBoostScorer - Supplies the original unit-weight CTable.
+;;   $tree - Candidate Boolean tree. $cacheSpace is the existing scoreTree argument.
+;; Returns one 0/-1 loss per pattern. getCscore and getError apply the training weights later.
+(= (scoreTree (mkAdaBoostScorer $table $ensemble) $tree $cacheSpace)
+   (scoreTree $table $tree $cacheSpace))
+
 ;; Input table with rows, columns and labels of the columns.
 ;; An Input Table is just a list of lists, stored COLUMN-major: the payload is
 ;; the list of columns and its i-th element is the column labelled by the i-th
