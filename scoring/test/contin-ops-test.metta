@@ -81,3 +81,9 @@
               (mkCEvalError "ArityMismatch"))
 !(assertEqual (continEval (opTree eagerDifference ()) ())
               (mkCEvalError "ArityMismatch"))
+
+;; Direct operator calls must preserve the first failed operand, just like column evaluation.
+!(assertEqual (c_add ((mkCEvalError "UnknownLabel") 2.0)) (mkCEvalError "UnknownLabel"))
+!(assertEqual (c_mul ((mkCEvalError "NonNumeric") (mkCEvalError "UnknownLabel"))) (mkCEvalError "NonNumeric"))
+!(assertEqual (c_div ((mkCEvalError "NonFinite") 0.0)) (mkCEvalError "NonFinite"))
+!(assertEqual (c_sin ((mkCEvalError "UnknownLabel"))) (mkCEvalError "UnknownLabel"))

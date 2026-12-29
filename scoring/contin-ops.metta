@@ -19,7 +19,7 @@
 ;; $value -- Raw constant or input cell.
 ;; Returns: A float or a NonNumeric or NonFinite error.
 (= (continLiteral $value)
-   (if (== (get-type $value) Number)
+   (if (isContinNumber $value)
        (continCheckedNumber (catch (py-call (builtins.float $value))))
        (mkCEvalError "NonNumeric")))
 
@@ -69,106 +69,48 @@
           ($fixed (mkCEvalError "ArityMismatch")))))
       ($bad (mkCEvalError "InvalidTree")))))
 
-;; Classic keeps IEEE overflow in sums and products (interpreter.cc:131–154).
-;; Python arithmetic preserves infinity where PeTTa's native arithmetic throws.
-;; $sum -- Running sum.
-;; $value -- Next summand.
-;; Returns: The sum, including infinity or NaN.
-(= (continArithmetic c_add ($sum $value)) (py-call (operator.add $sum $value)))
+;; Direct calls can receive two errors. Keep the first one in operand order.
+;; Python preserves IEEE overflow in sums and products (classic interpreter.cc:131–154).
+(= (continOperator c_add) (mkContinOperator oneOrMore (mkFoldFirst isContinNumber)))
+(= (c_add ($sum $value))
+   (if (once (is-member (mkCEvalError $reason) ($sum $value)))
+       (mkCEvalError $reason)
+       (py-call (operator.add $sum $value))))
 
-;; Multiply by the next factor.
-;; $product -- Running product.
-;; $value -- Next factor.
-;; Returns: The product, including infinity or NaN.
-(= (continArithmetic c_mul ($product $value)) (py-call (operator.mul $product $value)))
+(= (continOperator c_mul) (mkContinOperator oneOrMore (mkFoldFirst isNonZeroResult)))
+(= (c_mul ($product $value))
+   (if (once (is-member (mkCEvalError $reason) ($product $value)))
+       (mkCEvalError $reason)
+       (py-call (operator.mul $product $value))))
 
-;; Divide after evalFold has excluded rows with zero numerators.
-;; $num -- Nonzero numerator.
-;; $den -- Denominator.
-;; Returns: A finite quotient or a DivisionByZero or NonFinite error.
-(= (continArithmetic c_div ($num $den))
-   (if (isNumericZero $den) (mkCEvalError "DivisionByZero") (continCheckedNumber (/ $num $den))))
+;; A zero numerator skips the denominator before this operator runs.
+(= (continOperator c_div) (mkContinOperator 2 (mkFoldFirst isNonZeroResult)))
+(= (c_div ($num $den))
+   (if (once (is-member (mkCEvalError $reason) ($num $den)))
+       (mkCEvalError $reason)
+       (if (isNumericZero $den)
+           (mkCEvalError "DivisionByZero")
+           (continCheckedNumber (catch (/ $num $den))))))
 
-;; Compute the natural logarithm.
-;; $value -- Logarithm argument.
-;; Returns: A finite logarithm or a LogNonPositive or NonFinite error.
-(= (continArithmetic c_log ($value))
-   (if (<= $value 0) (mkCEvalError "LogNonPositive") (continCheckedNumber (py-call (math.log $value)))))
+;; Keep operand errors and arithmetic exceptions local to the current row.
+(= (continOperator c_log) (mkContinOperator 1 mkEager))
+(= (c_log ($value))
+   (if (isContinNumber $value)
+       (if (<= $value 0)
+           (mkCEvalError "LogNonPositive")
+           (continCheckedNumber (catch (py-call (math.log $value)))))
+       $value))
 
 ;; Classic rejects an infinite exponential and propagates NaN (interpreter.cc:179–186).
-;; $value -- Exponent.
-;; Returns: The exponential or a NonFinite error on overflow.
-(= (continArithmetic c_exp ($value))
-   (if (isnan-math $value) $value (continCheckedNumber (py-call (math.exp $value)))))
-
-;; Return NaN for an infinite angle as in classic. Python's math.sin raises an exception there.
-;; $value -- Angle in radians.
-;; Returns: The sine, including NaN for a nonfinite angle.
-(= (continArithmetic c_sin ($value))
-   (if (isFiniteNumber $value) (py-call (math.sin $value)) (py-call (builtins.float "nan"))))
-
-;; Preserve the first operand error. Each operator decides which nonfinite results it accepts.
-;; $op -- Arithmetic operator for this row.
-;; $args -- operands in evaluation order.
-;; Returns: The operator's result or a NonFinite error for an arithmetic exception.
-(= (applyContin $op $args)
-   (if (once (is-member (mkCEvalError $reason) $args))
-       (mkCEvalError $reason)
-       (let $result (catch (continArithmetic $op $args))
-         (if (or (isContinNumber $result) (== (get-type $result) CEvalError))
-             $result
-             (mkCEvalError "NonFinite")))))
-
-;; Add operands from left to right.
-;; Returns: A fold from the first summand that stops on error.
-(= (continOperator c_add) (mkContinOperator oneOrMore (mkFoldFirst isContinNumber)))
-
-;; Add one summand to the row's total.
-;; $args -- Running sum and next summand.
-;; Returns: The sum or a row error.
-(= (c_add $args) (applyContin c_add $args))
-
-;; Multiply operands from left to right.
-;; Returns: A fold from the first factor that stops on zero or error.
-(= (continOperator c_mul) (mkContinOperator oneOrMore (mkFoldFirst isNonZeroResult)))
-
-;; Apply one factor to the row's product.
-;; $args -- Running product and next factor.
-;; Returns: The product or a row error.
-(= (c_mul $args) (applyContin c_mul $args))
-
-;; Evaluate the numerator first.
-;; Returns: A two-operand fold that skips the denominator on zero or error.
-(= (continOperator c_div) (mkContinOperator 2 (mkFoldFirst isNonZeroResult)))
-
-;; Divide the operands of an active row.
-;; $args -- Nonzero numerator and denominator.
-;; Returns: The checked quotient or a row error.
-(= (c_div $args) (applyContin c_div $args))
-
-;; Evaluate the argument before taking its logarithm.
-;; Returns: An eager unary rule.
-(= (continOperator c_log) (mkContinOperator 1 mkEager))
-
-;; Evaluate the logarithm for one row.
-;; $args -- A single argument.
-;; Returns: The checked logarithm or a row error.
-(= (c_log $args) (applyContin c_log $args))
-
-;; Evaluate the exponent before computing the exponential.
-;; Returns: An eager unary rule.
 (= (continOperator c_exp) (mkContinOperator 1 mkEager))
+(= (c_exp ($value))
+   (if (isContinNumber $value)
+       (if (isnan-math $value) $value (continCheckedNumber (catch (py-call (math.exp $value)))))
+       $value))
 
-;; Evaluate the exponential for one row.
-;; $args -- A single exponent.
-;; Returns: The checked exponential or a row error.
-(= (c_exp $args) (applyContin c_exp $args))
-
-;; Evaluate the angle before computing its sine.
-;; Returns: An eager unary rule.
+;; Classic returns NaN for an infinite angle. Python raises an exception instead.
 (= (continOperator c_sin) (mkContinOperator 1 mkEager))
-
-;; Evaluate the sine for one row.
-;; $args -- A single angle in radians.
-;; Returns: The sine or a row error.
-(= (c_sin $args) (applyContin c_sin $args))
+(= (c_sin ($value))
+   (if (isContinNumber $value)
+       (if (isFiniteNumber $value) (py-call (math.sin $value)) (py-call (builtins.float "nan")))
+       $value))
