@@ -285,3 +285,9 @@
       (getContinCandidate $tree (mkInst $values))))
   ((node c_add ((node c_mul ((leaf 2.0) (leaf x))) (leaf 2.0)))
    (affine) (mkCEvalError "InvalidInstance") (mkCEvalError "InvalidInstance") (mkCEvalError "InvalidInstance")))
+
+;; One indexed knob yields one solution even when the first trit belongs to another knob.
+!(assertEqual (collapse (getCandidateHelper (mkInst (0 2)) (mkTree (mkCTK (mkContinSpec 1.0 1.0 2.0 1) 1) ())))
+              ((leaf 2.0)))
+;; A malformed child must fail the complete candidate.
+!(assertEqual (getCandidate (rep2) (mkInst (0 0 0 9))) (mkCEvalError "InvalidInstance"))

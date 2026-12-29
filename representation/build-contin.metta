@@ -51,9 +51,9 @@
 (: ContinLayout Type)
 (: mkContinLayout (-> (List ContinOwner) Number ContinLayout))
 
-;; Check external knob ownership and slice positions before decoding any instance.
+;; Keep the final offset to check instance length without scanning the knobs again.
 ;; $rep -- A continuous representation with a tree and a compact knob map.
-;; Returns: The reusable annotated tree or the first representation error.
+;; Returns: The reusable annotated tree and its raw width or the first representation error.
 (= (validatedContinTree $rep)
    (case $rep
      (((mkRep (mkKbMap (mkContinMp $entries)) $tree)
@@ -61,7 +61,7 @@
          (((mkCEvalError $reason) (mkCEvalError $reason))
           ((mkContinLayout $owners $end)
            (let $expected (pairKnobWithSpec $owners)
-             (if (== $entries $expected) $tree (mkCEvalError "InvalidRawFieldMap")))))))
+             (if (== $entries $expected) ($tree $end) (mkCEvalError "InvalidRawFieldMap")))))))
       ($bad (mkCEvalError "InvalidContinuousRepresentation")))))
 
 ;; Derive the expected owner from the actual tree position.
