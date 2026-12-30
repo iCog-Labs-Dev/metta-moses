@@ -59,7 +59,7 @@
 
 ;; For x + 0, move one knob Right and keep the other four at Stop.
 ;; Classic f88ccd327 gives these candidates at offsets 0, 10, 15, 5 and 20 respectively.
-;; MeTTa keeps the numeric leaves in tree order. See representation/continuous-knobs.md.
+;; Canonicalization leaves knob sorting unchanged. MeTTa assigns offsets in stable tree order.
 !(assertEqual
    (let* (($tree (continCanonize (canonTestTree (quote (c_add x 0))) (x)))
           ($rep (testContinRep $tree 1.0 2.0 5))
