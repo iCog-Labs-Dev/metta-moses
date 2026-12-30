@@ -543,7 +543,7 @@
              (let* (($context (prepareScoringContext $tTableBscorer))
                     ($_seed (seedAttachedCandidateScores $demeSpace $context))
                     ($maxDist (min (param maxDist) (size-atom $entries))))
-               (hillClimbing ($maxDist (param minXoverNeighbors) $scorerArgs)
+               (hillClimbing ($maxDist (param minXoverNeighbors) $scorerArgs (param continMinImprovement))
                  (False False False $center 0 0 (worstCscore) (* -1 (pow-math 10 308)) 0 0 1)
                  $demeSpace ((mkContinMp $entries) 0 contin $context)
                  $center () estimateNeighborhood crossover sampleNeighborhood transform)))))))
@@ -556,7 +556,7 @@
             ($_seedAttached
               (seedAttachedCandidateScores $demeSpace ($iTable $cpxCoeff)))
           )
-          (hillClimbing ((min (param maxDist) (List.length (second $centerInst))) (param minXoverNeighbors) 0)
+          (hillClimbing ((min (param maxDist) (List.length (second $centerInst))) (param minXoverNeighbors) 0 (param hcScoreImprovedThreshold))
                         (False False False $centerInst 0 0 (worstCscore) (* -1 (pow-math 10 308)) 0 0 1)
                         $demeSpace
                         ($disc $cpxCoeff $size $iTable)
@@ -577,7 +577,7 @@
           )
           ;; Mutual information and precision both peak at 1.0, unlike the deme
           ;; scores which peak at 0.
-          (hillClimbing ((min (param maxDist) (List.length (second $centerInst))) (param minXoverNeighbors) 1.0) (False False False $centerInst 0 0 0 0 0 0 1)
+          (hillClimbing ((min (param maxDist) (List.length (second $centerInst))) (param minXoverNeighbors) 1.0 (param hcScoreImprovedThreshold)) (False False False $centerInst 0 0 0 0 0 0 1)
               $demeSpace
               ($labels $rows () ())
               $centerInst
@@ -597,7 +597,7 @@
           ;; Action runs reuse $rowOCoeff for the trial count, $size for mkActionCtx
           ;; and $iTable for the complexity ratio.
           ;; TODO Pass a scoring context to hillClimbing so the loop need not reconstruct it.
-          (hillClimbing ((param maxDist) (param minXoverNeighbors) $targetPenScore)
+          (hillClimbing ((param maxDist) (param minXoverNeighbors) $targetPenScore (param hcScoreImprovedThreshold))
                         (False False False $centerInst 0 0 (worstCscore) (* -1 (pow-math 10 308)) 0 0 1)
                         $demeSpace
                         ($disc $nTrials mkActionCtx $complexityRatio)
@@ -607,7 +607,7 @@
                         sampleNeighborhood transform)))
     )))
 
-(= (hillClimbing ($maxDist $minXoverNeighbors $bestPossibleScore) ;; Constant parameters
+(= (hillClimbing ($maxDist $minXoverNeighbors $bestPossibleScore $minimum) ;; Constant parameters
                  ($alreadyXover $lastChance $prevHasImproved $prevCenter $prevStart $prevSize $bestSscore $bestScore $currentNInstances $d $i)
                  $demeSpace
                  ($neighborhood $rowOCoeff $size $iTable)
@@ -645,7 +645,7 @@
               (pow-math 10 18)
               $configuredLimit))
         ($continuous (== $size contin))
-        ($nNewNeighbors (if (and $continuous (>= $currentNInstances $maxEvals)) 0
+        ($nNewNeighbors (if (>= $currentNInstances $maxEvals) 0
                             (nNewInstances $d $maxEvals $currentNInstances $totalNNeighbors)))
 
         ;; Evaluation count and population index are different quantities.
@@ -729,12 +729,8 @@
         ($newBestScore (if $isFeatureSelection 
                           (Pair.second $newBestInstPair)
                           (getPenScore (Pair.second $newBestInstPair)))) ;; This could be the original best candidate or a new one.
-        ($hasImproved (if $continuous
-                          (scoreImproved $newBestScore $bestScore (param continMinImprovement))
-                          (> $newBestScore (+ $bestScore (param hcScoreImprovedThreshold)))))
+        ($hasImproved (scoreImproved $newBestScore $bestScore $minimum))
 
-        ;; ($_ (println! (Best instance: (Pair.first $newBestInstPair))))
-        ;; ($_ (println! (Best candidate: (preOrder (getCandidate $rep (Pair.first $newBestInstPair))))))
         ($_best
           (if $progressEnabled
               (println! (New best score: $newBestScore))
@@ -748,13 +744,11 @@
 
         ;; ($_ (println! (NextDistance: $nextDistance)))
 
-        ;; Continuous distance counts knobs. Do not expand a zero-width or exhausted deme.
+        ;; Scan distance one only after the center and while the budget allows it.
         ($scanFirstNeighbors
-          (if $continuous
-              (and (== $d 0) (and (> $maxDist 0) (< $updatedEvalCount $maxEvals)))
-              (and (== $totalNNeighbors 1) (== $nextDistance 1))))
+          (and (== $d 0) (and (> $maxDist 0) (< $updatedEvalCount $maxEvals))))
         ($hillStepResult (if $scanFirstNeighbors
-                                  (hillClimbing ($maxDist $minXoverNeighbors $bestPossibleScore)
+                                  (hillClimbing ($maxDist $minXoverNeighbors $bestPossibleScore $minimum)
                                                 ((and $xOver (not $hasImproved)) $lastChance $hasImproved $centerInst $prevStart $prevSize $nextBestSscore $nextBestScore $updatedEvalCount $nextDistance (+ 1 $i)) ;; Updated state
                                                 $demeSpace
                                                 ($neighborhood $rowOCoeff $size $iTable)
@@ -800,7 +794,7 @@
                                      (< $maxDist $newDistance)))))
                   ;; If we just did the nearest neighbors and found no improvement,
                   ;;  then try again one last time, we may get lucky.
-                  (hillClimbing ($maxDist $minXoverNeighbors $bestPossibleScore)
+                  (hillClimbing ($maxDist $minXoverNeighbors $bestPossibleScore $minimum)
                                 ($newXover True $newHasImproved $newPrevCenter $newPrevStart $newPrevSize $newBestSscore $nextNewBestScore $newCurrentNInstance $newDistance (+ 1 $newI)) ;; Updated state
                                 $demeSpace
                                 ($neighborhood $rowOCoeff $size $iTable)
@@ -820,7 +814,7 @@
                   (if (and (not $finalHasImproved) (not (param hcWidenSearch)))
                       ;; (trace! (Terminating because score hasn't improved) ...)
                       ($finalCenter $demeSpace ($finalXover False $finalHasImproved $finalPrevCenter $finalPrevStart $finalPrevSize $finalBestCscore $finalNewBestScore $finalCurrentNInstance $finalDistance $finalI))
-                      (hillClimbing ($maxDist $minXoverNeighbors $bestPossibleScore)
+                      (hillClimbing ($maxDist $minXoverNeighbors $bestPossibleScore $minimum)
                                 ($finalXover False $finalHasImproved $finalPrevCenter $finalPrevStart $finalPrevSize $finalBestCscore $finalNewBestScore $finalCurrentNInstance $finalDistance (+ 1 $finalI)) ;; Updated state
                                 $demeSpace
                                 ($neighborhood $rowOCoeff $size $iTable)
