@@ -54,7 +54,7 @@
    (if (== $children ())
        (or (== (get-type $value) Number) (or (isContinOperator $value) (List.contains $value $labels)))
        (if (isContinOperator $value)
-           (foldl-atom $children True $ok $child (if $ok (hasDeclaredInputs $child $labels) False))
+           (all (map-atom $children $child (hasDeclaredInputs $child $labels)))
            False)))
 
 ;; Repeat the classic arithmetic schedule with size-limited factoring and distribution.

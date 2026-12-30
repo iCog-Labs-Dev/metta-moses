@@ -124,13 +124,12 @@
        (areContinChildrenWellFormed $children))
       ($badTree False))))
 
-;; Reject non-lists and skip subtree checks after the first invalid child.
+;; Check every child only when the operands form a list.
 ;; $children -- Child trees to check.
 ;; Returns: True for an empty list or a list of well-formed trees.
 (= (areContinChildrenWellFormed $children)
    (if (== (get-metatype $children) Expression)
-       (foldl-atom $children True $valid $child
-         (if $valid (isContinTreeWellFormed $child) False))
+       (all (List.map isContinTreeWellFormed $children))
        False))
 
 ;; Accept unique symbol and string labels outside the operator vocabulary.

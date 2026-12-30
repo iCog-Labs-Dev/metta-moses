@@ -6,8 +6,7 @@
    (if (== $children ())
        (== (get-type $op) Number)
        (if (isContinOperator $op)
-           (foldl-atom $children True $closed $child
-             (if $closed (isClosedArithmetic $child) False))
+           (all (List.map isClosedArithmetic $children))
            False)))
 
 ;; Fold direct constants and retain the overflow vertex as in general_rules.cc:93–98.
@@ -16,7 +15,7 @@
 ;; Example -- (c_exp 1000) -> inf
 (= (foldConstantNode $tree)
    (let (mkTree (mkNode $op) $args) $tree
-     (if (foldl-atom $args True $ok $arg (if $ok (isContinConstant $arg) False))
+     (if (all (List.map isContinConstant $args))
          (case (continEval $tree ())
            (((mkCEvalError $reason) (foldOverflow $tree $args))
             ($value (continLeafTree $value))))
