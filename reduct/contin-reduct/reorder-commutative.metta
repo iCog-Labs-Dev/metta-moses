@@ -34,7 +34,7 @@
 ;;   $children: Operands to sort.
 ;;   $labels: Input labels in classic argument index order.
 ;; Example -- With labels (x y), (c_add y 2 x) -> (c_add 2 x y)
-(= (reorderCommutative $children $labels)
+(= (orderOperands $children $labels)
    (if (or (== $children ()) (hasOneAtom $children))
        $children
        (let $keyed (map-atom $children $child ((classicTreeOrderKey $child $labels) $child))
@@ -78,3 +78,10 @@
       (((cons $head $tail) ()) False)
       (((cons $x $xs) (cons $y $ys))
             (if (< $x $y) True (if (> $x $y) False (numericListBefore $xs $ys)))))))
+
+;; Preserve the evaluation order of noncommutative operators.
+(= (reorderCommutative $labels (mkTree (mkNode $op) $children))
+   (mkTree (mkNode $op)
+     (if (List.contains $op (quote (c_add c_mul)))
+         (orderOperands $children $labels)
+         $children)))

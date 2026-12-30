@@ -21,17 +21,17 @@
               (continLeafTree (py-call (float inf))))
 
 ;; Measured with MOSES f88ccd327, CogUtil f8c209b49. The local rule preserves operand order.
-!(assertEqual (reduceInvertConstant ((continLeafTree x) (arithmeticTestTree (quote (c_mul z 2 y 0.5)))))
+!(assertEqual (reduceInvertConstant (mkTree (mkNode c_div) ((continLeafTree x) (arithmeticTestTree (quote (c_mul z 2 y 0.5))))))
               (arithmeticTestTree (quote (c_div x (c_mul z y)))))
-!(assertEqual (reduceInvertConstant ((continLeafTree x) (arithmeticTestTree (quote (c_mul 2 0.5)))))
+!(assertEqual (reduceInvertConstant (mkTree (mkNode c_div) ((continLeafTree x) (arithmeticTestTree (quote (c_mul 2 0.5))))))
               (arithmeticTestTree (quote (c_div x 1.0))))
-!(assertEqual (reduceInvertConstant ((continLeafTree x) (arithmeticTestTree (quote (c_mul y 2 0.5)))))
+!(assertEqual (reduceInvertConstant (mkTree (mkNode c_div) ((continLeafTree x) (arithmeticTestTree (quote (c_mul y 2 0.5))))))
               (arithmeticTestTree (quote (c_div x (c_mul y)))))
-!(assertEqual (reduceInvertConstant ((continLeafTree x) (arithmeticTestTree (quote (c_mul 2 4)))))
+!(assertEqual (reduceInvertConstant (mkTree (mkNode c_div) ((continLeafTree x) (arithmeticTestTree (quote (c_mul 2 4))))))
               (arithmeticTestTree (quote (c_mul x 0.125))))
-!(assertEqual (reduceInvertConstant ((continLeafTree x) (continLeafTree (py-call (float inf)))))
+!(assertEqual (reduceInvertConstant (mkTree (mkNode c_div) ((continLeafTree x) (continLeafTree (py-call (float inf))))))
               (arithmeticTestTree (quote (c_mul x 0.0))))
-!(assertEqual (reduceInvertConstant ((continLeafTree x) (arithmeticTestTree (quote (c_mul y 1e308 1e308)))))
+!(assertEqual (reduceInvertConstant (mkTree (mkNode c_div) ((continLeafTree x) (arithmeticTestTree (quote (c_mul y 1e308 1e308))))))
               (arithmeticTestTree (quote (c_mul (c_div x y) 0.0))))
 
 ;; Classic contin_reduce at effort 2 also reorders factors and removes identities.
@@ -71,18 +71,17 @@
 !(assertEqual (arithmeticTestReduce (quote (c_mul x 2 (c_exp 1000)))) (continLeafTree 1.0))
 
 ;; Classic checks factors from left to right (contin_rules.cc:64–89).
-!(assertEqual (reduceTimesOneZero ((continLeafTree (py-call (float nan))) (continLeafTree 0))) (continLeafTree 1.0))
-!(assertEqual (reduceTimesOneZero ((continLeafTree 0) (continLeafTree (py-call (float nan))))) (continLeafTree 0.0))
-!(assertEqual (reduceSin ((continLeafTree (py-call (float inf))))) (continLeafTree 0.0))
-!(assertEqual (reduceLogDivTimes ((arithmeticTestTree (quote (c_div 0 x))))) (continLeafTree 1.0))
+!(assertEqual (reduceTimesOneZero (mkTree (mkNode c_mul) ((continLeafTree (py-call (float nan))) (continLeafTree 0)))) (continLeafTree 1.0))
+!(assertEqual (reduceTimesOneZero (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree (py-call (float nan)))))) (continLeafTree 0.0))
+!(assertEqual (reduceSin (mkTree (mkNode c_sin) ((continLeafTree (py-call (float inf)))))) (continLeafTree 0.0))
+!(assertEqual (reduceLogDivTimes (mkTree (mkNode c_log) ((arithmeticTestTree (quote (c_div 0 x)))))) (continLeafTree 1.0))
 
 ;; Classic keeps the zero scale and the trailing -1 until later passes (contin_rules.cc:805-819).
-!(assertEqual (reduceLogDivTimes
-                ((mkTree (mkNode c_div) ((continLeafTree (py-call (float inf))) (continLeafTree x)))))
+!(assertEqual (reduceLogDivTimes (mkTree (mkNode c_log) ((mkTree (mkNode c_div) ((continLeafTree (py-call (float inf))) (continLeafTree x))))))
               (arithmeticTestTree (quote (c_mul (c_log (c_mul 0.0 x)) -1.0))))
 
 ;; Nonfinite leaves reach different passes depending on the parent (classic effort 2).
-!(assertEqual (reducePlusZero ((continLeafTree x) (continLeafTree (py-call (float inf))))) (continLeafTree 0.0))
+!(assertEqual (reducePlusZero (mkTree (mkNode c_add) ((continLeafTree x) (continLeafTree (py-call (float inf)))))) (continLeafTree 0.0))
 !(assertEqual (continReduce
                 (mkTree (mkNode c_div) ((continLeafTree x) (continLeafTree (py-call (float inf))))) (x))
               (continLeafTree 0.0))
@@ -167,8 +166,8 @@
 !(assertEqual (arithmeticTestReduce (quote (c_add (c_mul x y) (c_mul x z) (c_mul y w))))
               (arithmeticTestTree (quote (c_add (c_mul (c_add y z) x) (c_mul y w)))))
 ;; The classic factor scan stops at a standalone 1 even when a match follows it.
-!(assertEqual (reduceFactorize (map-atom (quote ((c_mul x y) (c_mul x z) 1 (c_mul x w))) $term
-                                     (arithmeticTestTree $term)) (x y z w))
+!(assertEqual (reduceFactorize (x y z w) (mkTree (mkNode c_add) (map-atom (quote ((c_mul x y) (c_mul x z) 1 (c_mul x w))) $term
+                                     (arithmeticTestTree $term))))
               (arithmeticTestTree (quote (c_add 1 (c_mul x w) (c_mul x (c_add (c_mul y) (c_mul z)))))))
 
 
@@ -198,20 +197,15 @@
 
 ;; Measured with classic MOSES f88ccd327 and CogUtil f8c209b49 on Ubuntu. Full reduction uses effort 2.
 ;; The numerator pass leaves the original divisor on each residual product.
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add (c_div (c_mul x y) z) (c_div (c_mul x w) u))))
-                                   (quote (reduceFactorize (x y z w u v))))
+!(assertEqual (reduceFactorize (x y z w u v) (arithmeticTestTree (quote (c_add (c_div (c_mul x y) z) (c_div (c_mul x w) u)))))
               (arithmeticTestTree (quote (c_add (c_mul x (c_add (c_div (c_mul y) z) (c_div (c_mul w) u)))))))
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add (c_div x y) (c_div x z))))
-                                   (quote (reduceFactorize (x y z w u v))))
+!(assertEqual (reduceFactorize (x y z w u v) (arithmeticTestTree (quote (c_add (c_div x y) (c_div x z)))))
               (arithmeticTestTree (quote (c_add (c_mul x (c_add (c_div 1.0 y) (c_div 1.0 z)))))))
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add (c_div x y) (c_div (c_mul x z) w) x)))
-                                   (quote (reduceFactorize (x y z w u v))))
+!(assertEqual (reduceFactorize (x y z w u v) (arithmeticTestTree (quote (c_add (c_div x y) (c_div (c_mul x z) w) x))))
               (arithmeticTestTree (quote (c_add (c_mul x (c_add (c_div 1.0 y) (c_div (c_mul z) w) 1.0))))))
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add (c_div 1 y) (c_mul x z) (c_mul x w))))
-                                   (quote (reduceFactorize (x y z w u v))))
+!(assertEqual (reduceFactorize (x y z w u v) (arithmeticTestTree (quote (c_add (c_div 1 y) (c_mul x z) (c_mul x w)))))
               (arithmeticTestTree (quote (c_add (c_div 1 y) (c_mul x z) (c_mul x w)))))
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add x x (c_div x z) x)))
-                                   (quote (reduceFactorize (x y z w u v))))
+!(assertEqual (reduceFactorize (x y z w u v) (arithmeticTestTree (quote (c_add x x (c_div x z) x))))
               (arithmeticTestTree (quote (c_add (c_mul x (c_add 3.0 (c_div 1.0 z)))))))
 
 ;; Full reduction keeps only smaller factorizations. The trial for x/y + x/z is larger.
@@ -234,35 +228,31 @@
               (arithmeticTestTree (quote (c_div (c_mul 2.0 x) y))))
 
 ;; The divisor pass preserves direct positions, nested products and the stop at a unit divisor.
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add w (c_div x z) (c_div y z))))
-                                   (quote (reduceFactorizeFraction (x y z w u v))))
+!(assertEqual (reduceFactorizeFraction (x y z w u v) (arithmeticTestTree (quote (c_add w (c_div x z) (c_div y z)))))
               (arithmeticTestTree (quote (c_add w (c_div (c_add x y) z)))))
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add (c_div x (c_mul z z)) (c_div y z))))
-                                   (quote (reduceFactorizeFraction (x y z w u v))))
+!(assertEqual (reduceFactorizeFraction (x y z w u v) (arithmeticTestTree (quote (c_add (c_div x (c_mul z z)) (c_div y z)))))
               (arithmeticTestTree (quote (c_add (c_div (c_add (c_div x (c_mul z)) y) z)))))
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add (c_div x (c_mul z w)) (c_div y (c_mul z u)) v)))
-                                   (quote (reduceFactorizeFraction (x y z w u v))))
+!(assertEqual (reduceFactorizeFraction (x y z w u v) (arithmeticTestTree (quote (c_add (c_div x (c_mul z w)) (c_div y (c_mul z u)) v))))
               (arithmeticTestTree (quote (c_add v (c_div (c_add (c_div x (c_mul w)) (c_div y (c_mul u))) z)))))
-!(assertEqual (applyArithmeticPass (arithmeticTestTree (quote (c_add (c_div x z) (c_div y z) (c_div w 1) (c_div u z))))
-                                   (quote (reduceFactorizeFraction (x y z w u v))))
+!(assertEqual (reduceFactorizeFraction (x y z w u v) (arithmeticTestTree (quote (c_add (c_div x z) (c_div y z) (c_div w 1) (c_div u z)))))
               (arithmeticTestTree (quote (c_add (c_div (c_add x y) z) (c_div w 1) (c_div u z)))))
 !(assertEqual (arithmeticTestReduce (quote (c_add (c_div x (c_mul z z)) (c_div y z))))
               (arithmeticTestTree (quote (c_div (c_add (c_div x z) y) z))))
 
 ;; One cancellation pass removes one copy per distinct key. It retains unary products and the quotient.
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div (c_mul x x y) (c_mul x x z)))) reduceFraction)
+!(assertEqual (reduceFraction (arithmeticTestTree (quote (c_div (c_mul x x y) (c_mul x x z)))))
               (arithmeticTestTree (quote (c_div (c_mul x y) (c_mul x z)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div x (c_mul x x)))) reduceFraction)
+!(assertEqual (reduceFraction (arithmeticTestTree (quote (c_div x (c_mul x x)))))
               (arithmeticTestTree (quote (c_div 1.0 (c_mul x)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div (c_mul x y) (c_mul y x)))) reduceFraction)
+!(assertEqual (reduceFraction (arithmeticTestTree (quote (c_div (c_mul x y) (c_mul y x)))))
               (arithmeticTestTree (quote (c_div 1.0 1.0))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div (c_mul x y x) (c_mul x x x)))) reduceFraction)
+!(assertEqual (reduceFraction (arithmeticTestTree (quote (c_div (c_mul x y x) (c_mul x x x)))))
               (arithmeticTestTree (quote (c_div (c_mul y x) (c_mul x x)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div (c_mul x x y y) (c_mul x y y)))) reduceFraction)
+!(assertEqual (reduceFraction (arithmeticTestTree (quote (c_div (c_mul x x y y) (c_mul x y y)))))
               (arithmeticTestTree (quote (c_div (c_mul x y) (c_mul y)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div (c_mul 2 x) (c_mul 2.0 y)))) reduceFraction)
+!(assertEqual (reduceFraction (arithmeticTestTree (quote (c_div (c_mul 2 x) (c_mul 2.0 y)))))
               (arithmeticTestTree (quote (c_div (c_mul x) (c_mul y)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div (c_mul (c_sin x) x) (c_mul (c_sin y) x)))) reduceFraction)
+!(assertEqual (reduceFraction (arithmeticTestTree (quote (c_div (c_mul (c_sin x) x) (c_mul (c_sin y) x)))))
               (arithmeticTestTree (quote (c_div (c_mul (c_sin x)) (c_mul (c_sin y))))))
 
 ;; Later passes remove the remaining copies and collapse unit products.
@@ -281,75 +271,74 @@
 
 ;; Measured with MOSES f88ccd327 and CogUtil f8c209b49. Check individual rule outputs before cleanup.
 ;; Combine the sine constants before the signed remainder. Keep the position of the first constant.
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_sin 7))) reduceSin)
+!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin 7))))
               (arithmeticTestTree (quote (c_sin 0.71681469282041377))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_sin (c_add x 2 y 5)))) reduceSin)
+!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_add x 2 y 5)))))
               (arithmeticTestTree (quote (c_sin (c_add x 0.71681469282041377 y)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_sin (c_add 3 x -3)))) reduceSin)
+!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_add 3 x -3)))))
               (arithmeticTestTree (quote (c_sin (c_add 0.0 x)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_sin (c_add x 1e308 1e308)))) reduceSin)
+!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_add x 1e308 1e308)))))
               (arithmeticTestTree (quote 0.0)))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_sin (c_add x -12.566370614359172)))) reduceSin)
+!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_add x -12.566370614359172)))))
               (arithmeticTestTree (quote (c_sin (c_add x -6.2831853071795862)))))
 
 ;; Preserve one-child operators until the next pass. Keep the scale after the log.
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_log (c_div 2 x)))) reduceLogDivTimes)
+!(assertEqual (reduceLogDivTimes (arithmeticTestTree (quote (c_log (c_div 2 x)))))
               (arithmeticTestTree (quote (c_mul (c_log (c_mul 0.5 x)) -1.0))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_log (c_mul (c_exp x) y)))) reduceLogDivTimes)
+!(assertEqual (reduceLogDivTimes (arithmeticTestTree (quote (c_log (c_mul (c_exp x) y)))))
               (arithmeticTestTree (quote (c_add (c_log (c_mul y)) x))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_log (c_mul (c_exp x))))) reduceLogDivTimes)
+!(assertEqual (reduceLogDivTimes (arithmeticTestTree (quote (c_log (c_mul (c_exp x))))))
               (arithmeticTestTree (quote (c_add x))))
 
 ;; Insert each new exponent after the first exponent. Keep the product in place.
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_mul (c_exp x) (c_exp y)))) reduceExpTimes)
+!(assertEqual (reduceExpTimes (arithmeticTestTree (quote (c_mul (c_exp x) (c_exp y)))))
               (arithmeticTestTree (quote (c_mul (c_exp (c_add x y))))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_mul x (c_exp y) z (c_exp w)))) reduceExpTimes)
+!(assertEqual (reduceExpTimes (arithmeticTestTree (quote (c_mul x (c_exp y) z (c_exp w)))))
               (arithmeticTestTree (quote (c_mul x (c_exp (c_add y w)) z))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_mul (c_exp x) (c_exp y) (c_exp z) (c_exp w)))) reduceExpTimes)
+!(assertEqual (reduceExpTimes (arithmeticTestTree (quote (c_mul (c_exp x) (c_exp y) (c_exp z) (c_exp w)))))
               (arithmeticTestTree (quote (c_mul (c_exp (c_add x w z y))))))
 
 ;; Insert the negative coefficient after the first factor of the exponent.
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div x (c_exp y)))) reduceExpDiv)
+!(assertEqual (reduceExpDiv (arithmeticTestTree (quote (c_div x (c_exp y)))))
               (arithmeticTestTree (quote (c_mul x (c_exp (c_mul y -1.0))))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div x (c_exp (c_mul y z))))) reduceExpDiv)
+!(assertEqual (reduceExpDiv (arithmeticTestTree (quote (c_div x (c_exp (c_mul y z))))))
               (arithmeticTestTree (quote (c_mul x (c_exp (c_mul y -1.0 z))))))
 
 ;; Keep the residual sum and insert later log arguments after the first argument.
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_exp (c_add (c_log x) y)))) reduceExpLog)
+!(assertEqual (reduceExpLog (arithmeticTestTree (quote (c_exp (c_add (c_log x) y)))))
               (arithmeticTestTree (quote (c_mul (c_exp (c_add y)) x))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_exp (c_add (c_log x) (c_log y) (c_log z) (c_log w))))) reduceExpLog)
+!(assertEqual (reduceExpLog (arithmeticTestTree (quote (c_exp (c_add (c_log x) (c_log y) (c_log z) (c_log w))))))
               (arithmeticTestTree (quote (c_mul x w z y))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_exp (c_add (c_log x) y (c_log z) w (c_log u))))) reduceExpLog)
+!(assertEqual (reduceExpLog (arithmeticTestTree (quote (c_exp (c_add (c_log x) y (c_log z) w (c_log u))))))
               (arithmeticTestTree (quote (c_mul (c_exp (c_add y w)) x u z))))
 
 ;; Preserve the numerator product and the order of the divisors.
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_div (c_div x y) z))) reduceTimesDiv)
+!(assertEqual (reduceTimesDiv (arithmeticTestTree (quote (c_div (c_div x y) z))))
               (arithmeticTestTree (quote (c_div x (c_mul z y)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_mul (c_div x y) (c_div z w) (c_div u v)))) reduceTimesDiv)
+!(assertEqual (reduceTimesDiv (arithmeticTestTree (quote (c_mul (c_div x y) (c_div z w) (c_div u v)))))
               (arithmeticTestTree (quote (c_div (c_mul x z u) (c_mul y v w)))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_mul (c_div x y)))) reduceTimesDiv)
+!(assertEqual (reduceTimesDiv (arithmeticTestTree (quote (c_mul (c_div x y)))))
               (arithmeticTestTree (quote (c_div (c_mul x) y))))
 
 ;; Combine logs at the first positive log. Keep negative logs alone if no positive log exists.
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_add x (c_log y) z (c_log w)))) reduceSumLog)
+!(assertEqual (reduceSumLog (arithmeticTestTree (quote (c_add x (c_log y) z (c_log w)))))
               (arithmeticTestTree (quote (c_add x (c_log (c_mul y w)) z))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_add (c_log x) (c_mul -1 (c_log y))))) reduceSumLog)
+!(assertEqual (reduceSumLog (arithmeticTestTree (quote (c_add (c_log x) (c_mul -1 (c_log y))))))
               (arithmeticTestTree (quote (c_add (c_log (c_div x y))))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_add x (c_mul -1 (c_log y)) z (c_log w)))) reduceSumLog)
+!(assertEqual (reduceSumLog (arithmeticTestTree (quote (c_add x (c_mul -1 (c_log y)) z (c_log w)))))
               (arithmeticTestTree (quote (c_add x z (c_log (c_div w y))))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_add (c_log x) (c_mul (c_log y) -1)))) reduceSumLog)
+!(assertEqual (reduceSumLog (arithmeticTestTree (quote (c_add (c_log x) (c_mul (c_log y) -1)))))
               (arithmeticTestTree (quote (c_add (c_log (c_div x y))))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_add (c_log x) (c_mul -1 (c_log y)) (c_mul -1 (c_log z)) (c_mul -1 (c_log w))))) reduceSumLog)
+!(assertEqual (reduceSumLog (arithmeticTestTree (quote (c_add (c_log x) (c_mul -1 (c_log y)) (c_mul -1 (c_log z)) (c_mul -1 (c_log w))))))
               (arithmeticTestTree (quote (c_add (c_log (c_div x (c_mul y w z)))))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_add (c_mul -1 (c_log x)) (c_mul -1 (c_log y))))) reduceSumLog)
+!(assertEqual (reduceSumLog (arithmeticTestTree (quote (c_add (c_mul -1 (c_log x)) (c_mul -1 (c_log y))))))
               (arithmeticTestTree (quote (c_add (c_mul -1 (c_log x)) (c_mul -1 (c_log y))))))
-!(assertEqual (applyNumericRule (arithmeticTestTree (quote (c_add (c_log x) (c_mul -1 (c_log y)) (c_log z) (c_mul -1 (c_log w))))) reduceSumLog)
+!(assertEqual (reduceSumLog (arithmeticTestTree (quote (c_add (c_log x) (c_mul -1 (c_log y)) (c_log z) (c_mul -1 (c_log w))))))
               (arithmeticTestTree (quote (c_add (c_log (c_div (c_mul x z) (c_mul y w)))))))
 
 ;; Distribute one factor and reduce both quotients before comparing tree sizes.
 !(assertEqual (let $rules (continReductionRules (x y z w u v) reduceInvertConstant ())
-                (applyArithmeticPass (arithmeticTestTree (quote (c_mul x x (c_add (c_div y x) (c_div z x)))))
-                                     (quote (reduceDistribute $rules))))
+                (reduceDistribute $rules (arithmeticTestTree (quote (c_mul x x (c_add (c_div y x) (c_div z x)))))))
               (arithmeticTestTree (quote (c_mul (c_add y z) x))))
 
 ;; Check the full effort-2 reduction after the individual rules.

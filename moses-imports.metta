@@ -117,7 +117,7 @@
 !(import! &self reduct/contin-reduct/reduce-division)
 !(import! &self reduct/contin-reduct/fold-constants)
 !(import! &self reduct/contin-reduct/reduce-nonlinear)
-!(import! &self reduct/contin-reduct/classic-arithmetic)
+!(import! &self reduct/contin-reduct/factorize)
 !(import! &self reduct/contin-reduct/contin-reduction)
 !(import! &self representation/candidate)
 !(import! &self scoring/contin-score)

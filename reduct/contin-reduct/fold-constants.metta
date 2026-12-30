@@ -14,7 +14,7 @@
 ;; $tree -- Arithmetic node after the bottom-up constant pass.
 ;; Returns: The folded leaf or the unchanged tree when an operand is symbolic.
 ;; Example -- (c_exp 1000) -> inf
-(= (evalConstants $tree)
+(= (foldConstantNode $tree)
    (let (mkTree (mkNode $op) $args) $tree
      (if (foldl-atom $args True $ok $arg (if $ok (isContinConstant $arg) False))
          (case (continEval $tree ())
@@ -55,3 +55,50 @@
          (((mkCEvalError $reason) $tree)
           ($value (continLeafTree $value))))
        $tree))
+
+;; Include overflow leaves from child folds in the constant group (general_rules.cc:62–98).
+;; $operator -- Addition or multiplication.
+;; $children -- Operands after leveling.
+;; Returns: The reordered tree with the folded constant at the end.
+;; Example -- (c_add 2 x 3) -> (c_add x 5.0)
+(= (foldAssociativeConstants $operator $children)
+   (let* (($partitioned (partitionNumericLeaves $children))
+          ($constants (filter-atom $partitioned $child (isContinConstant $child)))
+          ($count (List.length $constants))
+          ($tree (mkTree (mkNode $operator) $partitioned)))
+     (if (or (> $count 1) (and (== $count 1) (hasOneAtom $partitioned)))
+         (let* (($folded (foldConstantNode (mkTree (mkNode $operator) $constants)))
+                ($others (List.drop $count $partitioned)))
+           (if (== $others ()) $folded
+               (mkTree (mkNode $operator) (List.concat $others ($folded)))))
+         $tree)))
+
+;; Move numeric leaves to the front using the classic two-ended partition.
+;; $children -- Remaining operands.
+;; Returns: Constants followed by symbolic operands in CogUtil partition order.
+(= (partitionNumericLeaves $children)
+   (case $children
+     ((() ())
+      ((cons $first $rest)
+       (if (isContinConstant $first) (cons $first (partitionNumericLeaves $rest))
+           (partitionNumericLeavesFromEnd $first (reverse $rest) ()))))))
+
+;; Swap the first nonconstant with the last constant that has yet to move.
+;; $first -- First nonconstant operand.
+;; $reversed -- Unprocessed operands in reverse order.
+;; $suffix -- Nonconstant operands already placed at the end.
+;; Returns: The partition after swapping the next constant into the first position.
+(= (partitionNumericLeavesFromEnd $first $reversed $suffix)
+   (case $reversed
+     ((() (cons $first $suffix))
+      ((cons $last $rest)
+       (if (isContinConstant $last)
+           (List.concat (cons $last (partitionNumericLeaves (reverse $rest))) (cons $first $suffix))
+           (partitionNumericLeavesFromEnd $first $rest (cons $last $suffix)))))))
+
+;; Combine constants in sums and products even when some operands are symbolic.
+(= (evalConstants $tree)
+   (let (mkTree (mkNode $op) $children) $tree
+     (if (List.contains $op (quote (c_add c_mul)))
+         (foldAssociativeConstants $op $children)
+         (if (== $children ()) $tree (foldConstantNode $tree)))))
