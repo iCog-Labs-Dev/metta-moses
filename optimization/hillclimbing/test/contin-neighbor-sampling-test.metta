@@ -190,3 +190,12 @@
           ($allowed ((mkInst (1 0 1 0)) (mkInst (2 0 1 0)) (mkInst (1 0 1 1)) (mkInst (2 0 1 1)))))
      ((size-atom $samples) (filter-atom $samples $row (not (once (is-member $row $allowed))))))
    (6 ()))
+
+;; The first valid score must replace NaN, including a loss that overflowed.
+;; Follow the ordering from composite_score::operator< in types.cc.
+!(assertEqual
+   (let $nan (py-call (float nan))
+     ((scoreImproved (py-call (float -inf)) $nan (param continMinImprovement))
+      (scoreImproved $nan 0 (param continMinImprovement))
+      (scoreImproved 0 (py-call (float -inf)) (param continMinImprovement))))
+   (True False True))

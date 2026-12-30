@@ -515,7 +515,11 @@
 ;; $minimum -- Absolute gain, or a negative fraction for a relative gain.
 ;; Returns: True when the new score clears the required gain.
 (= (scoreImproved $score $best $minimum)
-   (> $score (+ $best (if (< $minimum 0) (* (- 0 $minimum) (abs-math $best)) $minimum))))
+   ;; A relative threshold is undefined at infinity. Compare the scores directly.
+   (if (or (isnan-math $best) (isinf-math $best))
+       (betterScore $score 0 $best 0)
+       (if (isnan-math $score) False
+           (> $score (+ $best (if (< $minimum 0) (* (- 0 $minimum) (abs-math $best)) $minimum))))))
 
 ;; (: hillClimbing (-> DemeSpace (TruthTableBScore $a) Instance $Scorer (Instance DemeSpace $state)))
 ;; The second slot of `mkParams` carries the arguments the chosen scorer needs:
