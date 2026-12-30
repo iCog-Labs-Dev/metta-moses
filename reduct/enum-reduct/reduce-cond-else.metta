@@ -32,7 +32,7 @@
                      ;; $else as a function when it is a live head symbol.
                      (cons-atom $else ())
                      ;; No match → keep as-is; rebuild with cons-atom.
-                     (cons-atom $pred (cons-atom $label (cons-atom $else ())))))
+                     (quote ($pred $label $else))))
                ;; More pairs remain: keep this pair; recurse on rest.
                (let $reducedRest (reduceCondElseCh $rest)
                  (cons-atom $pred (cons-atom $label $reducedRest))))))))
