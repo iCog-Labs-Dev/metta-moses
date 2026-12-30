@@ -111,3 +111,12 @@
   ($objResult (apply < $score3 $score4))
 ) (== $exprResult $objResult)) True)
 
+;; types.cc ranks every non-NaN score above NaN, regardless of complexity.
+!(assertEqual
+   (let* (($nan (mkCscore 0 0 0 0 (py-call (float nan))))
+          ($low (mkCscore 0 1 0 0 (py-call (float -inf)))))
+     ((apply < $nan $low) (apply > $low $nan) (apply > $nan $low)
+      (apply < $nan $nan) (cScore>= $low $nan) (cScore>= $nan $low)
+      (cScoreExpr< (cScoreToExpr $low) (cScoreToExpr $nan))
+      (cScoreExpr< (cScoreToExpr $nan) (cScoreToExpr $low))))
+   (True True False False True False False True))

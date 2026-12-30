@@ -712,9 +712,16 @@
 ;; a scored instance and an exemplar compare by score. Use it only for
 ;; value comparisons; collections use the coll.* API below.
 
+;; Classic composite_score::operator< (types.cc) ranks NaN below even negative infinity.
+;; An exact score tie favors the simpler candidate. Two NaNs never beat each other.
+(= (betterScore $left $leftCost $right $rightCost)
+   (if (isnan-math $left) False
+       (if (isnan-math $right) True
+           (or (> $left $right) (and (== $left $right) (< $leftCost $rightCost))))))
+
 ;; key-of: project a value into a comparable key.
 ;; One clause with case, so a value gives one key only.
-;; - Cscore -> KPair(penScore, -complexity) with NaN mapped to low sentinel
+;; - Cscore -> KPair(penScore, complexity)
 ;; - ScoredInstance/Exemplar variants -> delegate to inner Cscore
 ;; - Default -> KScalar(x) (works for Number and other simple types)
 ;; The name is not key because key clashes with a Prolog name in PeTTa.
@@ -724,8 +731,7 @@
      (
        ;; 5-field Cscore (scoring/cscore.metta)
        ((mkCscore $scor $cpxy $cpxyPen $uniPen $penScore)
-        (let $p (if (isnan-math $penScore) (* -1 (pow-math 10 308)) $penScore)
-             (KPair $p (* -1 $cpxy))))
+        (KPair $penScore $cpxy))
        ((mkSInst (mkPair $inst $score))
          (key-of $score))
        ((mkExemplar $tree $demeId $cscore $bscr)
@@ -736,21 +742,23 @@
 (= (apply > $x $y)
    (case ((key-of $x) (key-of $y))
      (
-       (((KPair $a1 $b1) (KPair $a2 $b2)) (or (> $a1 $a2) (and (== $a1 $a2) (> $b1 $b2))))
+       (((KPair $a1 $b1) (KPair $a2 $b2)) (betterScore $a1 $b1 $a2 $b2))
        (((KScalar $kx) (KScalar $ky)) (> $kx $ky))
      )))
 
 (= (apply < $x $y)
    (case ((key-of $x) (key-of $y))
      (
-       (((KPair $a1 $b1) (KPair $a2 $b2)) (or (< $a1 $a2) (and (== $a1 $a2) (< $b1 $b2))))
+       (((KPair $a1 $b1) (KPair $a2 $b2)) (betterScore $a2 $b2 $a1 $b1))
        (((KScalar $kx) (KScalar $ky)) (< $kx $ky))
      )))
 
 (= (apply == $x $y)
    (case ((key-of $x) (key-of $y))
      (
-       (((KPair $a1 $b1) (KPair $a2 $b2)) (and (isApproxEq $a1 $a2) (isApproxEq $b1 $b2)))
+       (((KPair $a1 $b1) (KPair $a2 $b2)) (if (or (isnan-math $a1) (isnan-math $a2)) False
+            (and (if (or (isinf-math $a1) (isinf-math $a2)) (== $a1 $a2) (isApproxEq $a1 $a2))
+                 (isApproxEq $b1 $b2))))
        (((KScalar $kx) (KScalar $ky)) (== $kx $ky))
      )))
 

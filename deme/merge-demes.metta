@@ -149,13 +149,7 @@
             ($candidateRaw (getScore $candidateScore))
             ($bestRaw (getScore $bestScore))
            )
-       (if (> $candidateRaw $bestRaw)
-           $candidate
-           (if (< $candidateRaw $bestRaw)
-               $best
-               (if (< (getComp $candidateScore) (getComp $bestScore))
-                   $candidate
-                   $best))))))
+       (if (betterScore $candidateRaw (getComp $candidateScore) $bestRaw (getComp $bestScore)) $candidate $best))))
 
 ;; Check the raw score before reconstruction, as in MOSES deme_to_trees.
 ;; $score -- Composite score assigned by the optimizer.

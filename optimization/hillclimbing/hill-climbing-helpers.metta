@@ -215,7 +215,7 @@
    (foldl-atom $scoredInstances () $bestRaw $scoredInst
      (let* (((mkSInst (mkPair $inst $score)) $scoredInst)
             ($raw (getScore $score)))
-       (if (== $bestRaw ()) $raw (max $bestRaw $raw)))))
+       (if (== $bestRaw ()) $raw (if (betterScore $raw 0 $bestRaw 0) $raw $bestRaw)))))
 
 ;; Project the raw-best score directly from a deme's attached scored rows.
 (= (bestRawDeme $demeSpace)
