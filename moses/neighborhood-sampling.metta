@@ -76,30 +76,32 @@
      (neighborsBySpecLists $specLists $inst $dist)))
 
 ;; Enumerate canonical neighbors in classic vary_n_knobs order (neighborhood_sampling.h:289–348).
-;; $schema -- Continuous field schema in MeTTa knob order.
+;; $map -- Continuous knobs in tree order.
 ;; $center -- Raw settings. Stop clears the remaining trits of each knob.
 ;; $dist -- Exact Hamming distance from the canonical center.
 ;; Returns: Neighbor instances, or the input error.
-(= (generateAllInNeighborhoodForContin $schema $center $dist)
-   (case (canonicalizeInstance $schema $center)
+(= (generateAllInNeighborhoodForContin (mkContinMp $entries) $center $dist)
+   (case (canonicalContinInstance (mkContinMp $entries) $center)
      (((mkCEvalError $reason) (mkCEvalError $reason))
       ((mkInst $values)
        (if (or (not (isFiniteNatural $dist)) (> $dist (size-atom $values))) ()
-           (varyContinKnobs (schemaFields $schema) $values $dist True -1))))))
+           (varyContinKnobs $entries 0 $values $dist True -1))))))
 
 ;; Walk the unchanged branch first. Recursion lets a Stop constrain the rest of this knob.
-;; $fields -- Remaining raw coordinates.
+;; $entries -- Current knob and all following knobs.
+;; $offset -- Position within the current knob.
 ;; $values -- Complete instance with earlier choices applied.
 ;; $dist -- Number of trits that still need to change.
 ;; $active -- Whether the previous choice allows another move in this knob.
 ;; $limit -- Maximum results to collect. A negative value allows all results.
 ;; Returns: Instances at the requested distance, in classic traversal order.
-(= (varyContinKnobs () $values $dist $active $limit)
+(= (varyContinKnobs () $offset $values $dist $active $limit)
    (if (== $dist 0) ((mkInst $values)) ()))
-(= (varyContinKnobs (cons $field $rest) $values $dist $active $limit)
-   (let* (($index (fieldIndex $field))
+(= (varyContinKnobs (cons ($spec (mkCTK $spec $start)) $rest) $offset $values $dist $active $limit)
+   (let* (($index (+ $start $offset))
+          ($last (== (+ $offset 1) (getContinDepth $spec)))
           ($old (index-atom $values $index))
-          ($enabled (or $active (== (fieldOffset $field) 0))))
+          ($enabled (or $active (== $offset 0))))
      (if (== $dist 0)
          ;; A new Stop must also clear any following moves before this slice ends.
          (if (or $enabled (== $old 0)) ((mkInst $values)) ())
@@ -109,7 +111,8 @@
                  (let* (($same (== $choice $old))
                         ($next (if $same $values (List.replaceAt $values $index $choice)))
                         ($left (if $same $dist (- $dist 1)))
-                        ($more (varyContinKnobs $rest $next $left (!= $choice 0)
+                        ($remaining (if $last $rest (cons ($spec (mkCTK $spec $start)) $rest)))
+                        ($more (varyContinKnobs $remaining (if $last 0 (+ $offset 1)) $next $left (!= $choice 0)
                                                 (- $limit (size-atom $rows)))))
                    (List.concat $rows $more))))))))
 
@@ -126,11 +129,10 @@
 
 ;; Change the last move or the first Stop, as in neighborhood_sampling.cc:38–85.
 ;; $spec -- Search parameters of the selected knob.
-;; $owner -- Tree path of the knob.
 ;; $start -- First raw trit of the knob.
 ;; $values -- Canonical trits of the sampled instance.
 ;; Returns: The trits after extending, shortening or flipping the active prefix.
-(= (generateContinNeighbor ($spec (mkContinOwner $owner (mkCTK $spec $start))) $values)
+(= (generateContinNeighbor ($spec (mkCTK $spec $start)) $values)
    (let* (($depth (getContinDepth $spec))
           ($stop (List.index (List.takeNFrom $start $depth $values) 0))
           ($length (if (< $stop 0) $depth $stop))
@@ -366,15 +368,15 @@
 ;; $estimate -- Estimated size of this neighborhood.
 ;; $limit -- Remaining allowance for new instances.
 ;; $center -- Canonical instance from the optimizer.
-;; $fields -- Validated field rows shared by all iterations.
+;; $entries -- Knobs shared by all iterations.
 ;; $demeSpace -- Source of the continuous knob map.
 ;; $dist -- Exact distance to explore.
 ;; Returns: Proposals in generation order, including previous visits.
-(= (sampleNeighborhood $estimate $limit (mkInst $values) (mkFieldSchema $fields) $demeSpace $dist)
-   (let* (((mkRep (mkKbMap (mkContinMp $entries)) $tree) (getDemeRep $demeSpace))
+(= (sampleNeighborhood $estimate $limit (mkInst $values) (mkContinMp $entries) $demeSpace $dist)
+   (let* (
           ;; One extra row distinguishes a complete neighborhood from a truncated prefix.
           ($enumerate (> (* 2 $limit) $estimate))
-          ($rows (if $enumerate (varyContinKnobs $fields $values $dist True (+ $limit 1)) ()))
+          ($rows (if $enumerate (varyContinKnobs $entries 0 $values $dist True (+ $limit 1)) ()))
           ($neighbors
             (if (and $enumerate (<= (size-atom $rows) $limit)) $rows
                 ;; Sampling needs a different knob for each move.

@@ -19,6 +19,22 @@
 ;; $context -- Scoring context that supplies the regression feature order.
 ;; Returns: The first instance of each adjacent group, up to the limit.
 (= (removeDupInsts $rep $id $instances $limit $context)
+   (case $context
+     (((mkActionCtx $trials) (uniqueActionInstances $rep $id $instances $limit $context ()))
+      ((mkActionCtx $trials $ratio $target) (uniqueActionInstances $rep $id $instances $limit $context ()))
+      ($other (uniqueAdjacentInstances $rep $id $instances $limit $context)))))
+
+;; Equivalent action programs can have different penalties. Keep the first
+;; occurrence in score order, even when another program separates the two.
+(= (uniqueActionInstances $rep $id $instances $limit $context $seen)
+   (if (or (<= $limit 0) (== $instances ())) ()
+       (let* ((($first $rest) (decons-atom $instances))
+              ($tree (getCandidate $rep $id (getInst $first) $context)))
+         (if (List.contains $tree $seen)
+             (uniqueActionInstances $rep $id $rest $limit $context $seen)
+             (cons $first (uniqueActionInstances $rep $id $rest (- $limit 1) $context (cons $tree $seen)))))))
+
+(= (uniqueAdjacentInstances $rep $id $instances $limit $context)
    (if (<= $limit 0)
        ()
        (case $instances
@@ -33,12 +49,12 @@
                                  False))
                       ($duplicate
                         (if $tied
-                            (== (materializeCandidateForContext $rep $id (getInst $first) $context)
-                                (materializeCandidateForContext $rep $id (getInst $next) $context))
+                            (== (getCandidate $rep $id (getInst $first) $context)
+                                (getCandidate $rep $id (getInst $next) $context))
                             False)))
                  (if $duplicate
-                     (removeDupInsts $rep $id (cons $first $rest) $limit $context)
-                     (cons $first (removeDupInsts $rep $id (cons $next $rest) (- $limit 1) $context))))))
+                     (uniqueAdjacentInstances $rep $id (cons $first $rest) $limit $context)
+                     (cons $first (uniqueAdjacentInstances $rep $id (cons $next $rest) (- $limit 1) $context))))))
           ($short $instances)))))
 
 ;; Extracts up to (param maxCandPerDeme) unique ScoredInstances from a sorted
@@ -133,13 +149,7 @@
             ($candidateRaw (getScore $candidateScore))
             ($bestRaw (getScore $bestScore))
            )
-       (if (> $candidateRaw $bestRaw)
-           $candidate
-           (if (< $candidateRaw $bestRaw)
-               $best
-               (if (< (getComp $candidateScore) (getComp $bestScore))
-                   $candidate
-                   $best))))))
+       (if (betterScore $candidateRaw (getComp $candidateScore) $bestRaw (getComp $bestScore)) $candidate $best))))
 
 ;; Check the raw score before reconstruction, as in MOSES deme_to_trees.
 ;; $score -- Composite score assigned by the optimizer.
@@ -166,7 +176,7 @@
        (foldl-atom $instances () $trees $si
          (let $score (getSInstScore $si)
            (if (isMergeScoreValid $score $context)
-               (let* (($tree (materializeCandidateForContext $rep $demeId (getInst $si) $context))
+               (let* (($tree (getCandidate $rep $demeId (getInst $si) $context))
                       ($behavior
                         (case $context
                           (((mkContinCtx $table $loss $coefficient)

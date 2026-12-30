@@ -2,22 +2,28 @@
 ;; $children -- Candidate numerator and denominator.
 ;; Returns: The rewritten quotient, infinity for a zero divisor, or the original division.
 ;; Example -- (c_div x 4) -> (c_mul x 0.25)
-(= (reduceInvertConstant $children)
-   (case $children
-     ((($num $den)
-       (if (isLeafValue $num 0) (continLeafTree 0.0) (invertDenominator $num $den)))
-      ($bad (mkTree (mkNode c_div) $children)))))
+(= (reduceInvertConstant $tree)
+   (case $tree
+     (((mkTree (mkNode c_div) $children)
+       (case $children
+         ((($num $den)
+           (if (isLeafValue $num 0) (continLeafTree 0.0) (invertDenominator $num $den)))
+          ($bad (mkTree (mkNode c_div) $children)))))
+      ($other $tree))))
 
 ;; Keep a symbolic dividend over zero so the evaluator can test the dividend first.
 ;; $children -- Numerator and denominator after constant folding.
 ;; Returns: The original division for a zero divisor, otherwise the classic rewrite.
 ;; Example -- (c_div x 0) stays intact. At x = 0 the evaluator returns 0.0.
-(= (reduceScoringDivision $children)
-   (case $children
-     ((($num $den)
-       (if (isLeafValue $den 0) (mkTree (mkNode c_div) $children)
-           (reduceInvertConstant $children)))
-      ($bad (mkTree (mkNode c_div) $children)))))
+(= (reduceScoringDivision $tree)
+   (case $tree
+     (((mkTree (mkNode c_div) $children)
+       (case $children
+         ((($num $den)
+           (if (isLeafValue $den 0) (mkTree (mkNode c_div) $children)
+               (reduceInvertConstant $tree)))
+          ($bad (mkTree (mkNode c_div) $children)))))
+      ($other $tree))))
 
 ;; Remove numeric factors in order, even when they cancel (contin_rules.cc:531–563).
 ;; $numerator -- Dividend subtree.
@@ -98,18 +104,21 @@
 ;; $args -- Numerator and denominator.
 ;; Returns: The quotient with unit operands and one-child products left for the next pass.
 ;; Example -- (c_div (c_mul x x y) (c_mul x x z)) -> (c_div (c_mul x y) (c_mul x z))
-(= (reduceFraction $args)
-   (case $args
-     ((($num $den)
-       (let* (($top (arithmeticFactors $num))
-              ($bottom (arithmeticFactors $den))
-              ($topKeys (List.mapOverArg classicTreeOrderKey $top byName))
-              ($bottomKeys (List.mapOverArg classicTreeOrderKey $bottom byName))
-              ($common (filter-atom (unique-atom $bottomKeys) $key (List.contains $key $topKeys)))
-              ($numerator (cancelFactors $num $top $topKeys $common))
-              ($denominator (cancelFactors $den $bottom $bottomKeys $common)))
-         (mkTree (mkNode c_div) ($numerator $denominator))))
-      ($bad (mkTree (mkNode c_div) $args)))))
+(= (reduceFraction $tree)
+   (case $tree
+     (((mkTree (mkNode c_div) $args)
+       (case $args
+         ((($num $den)
+           (let* (($top (arithmeticFactors $num))
+                  ($bottom (arithmeticFactors $den))
+                  ($topKeys (List.mapOverArg classicTreeOrderKey $top byName))
+                  ($bottomKeys (List.mapOverArg classicTreeOrderKey $bottom byName))
+                  ($common (filter-atom (unique-atom $bottomKeys) $key (List.contains $key $topKeys)))
+                  ($numerator (cancelFactors $num $top $topKeys $common))
+                  ($denominator (cancelFactors $den $bottom $bottomKeys $common)))
+             (mkTree (mkNode c_div) ($numerator $denominator))))
+          ($bad (mkTree (mkNode c_div) $args)))))
+      ($other $tree))))
 
 ;; Remove only the first matching occurrence of each key on one side of a quotient.
 ;; $original -- Operand before cancellation.

@@ -190,24 +190,24 @@
 (= (mergeOffspring $demeSpace $newInstances1 $newInstances2 $newInstances3)
    (mergeOffspring $demeSpace (List.concat $newInstances1 (List.concat $newInstances2 $newInstances3))))
 
-;; Append standalone crossover results when the caller has no prepared field schema.
+;; Append standalone crossover results using the offsets from the deme.
 ;; $demeSpace -- Deme containing the representation and scored rows.
 ;; $offspring -- Proposals in simplex order.
 ;; Returns: Updated instance set and the number of new rows.
 (= (mergeOffspring $demeSpace $offspring)
    (let $rows (case (getDemeRep $demeSpace)
                 (((mkRep (mkKbMap (mkContinMp $entries)) $tree)
-                  (canonicalizeOffspring (continFieldSchema (mkContinMp $entries)) $offspring))
+                  (canonicalizeOffspring (mkContinMp $entries) $offspring))
                  ($other $offspring)))
      (appendNewInstances $demeSpace $rows)))
 
 ;; Clear moves after Stop before comparing offspring with stored vectors.
-;; $fields -- Validated continuous coordinates.
+;; $entries -- Knobs in the order of their raw settings.
 ;; $offspring -- Proposals from the simplex operators.
 ;; Returns: Canonical proposals in the same order.
-(= (canonicalizeOffspring (mkFieldSchema $fields) $offspring)
+(= (canonicalizeOffspring (mkContinMp $entries) $offspring)
    (map-atom $offspring (mkSInst (mkPair (mkInst $values) $score))
-     (mkSInst (mkPair (mkInst (fieldCanonicalValues $fields $values True)) $score))))
+     (mkSInst (mkPair (mkInst (canonicalContinValues $entries $values)) $score))))
 
 ;; Keep the population-based interface for simulated annealing.
 ;; $demeSize -- Number of rows before the step.
@@ -240,7 +240,7 @@
    (foldl-atom $scoredInstances () $bestRaw $scoredInst
      (let* (((mkSInst (mkPair $inst $score)) $scoredInst)
             ($raw (getScore $score)))
-       (if (== $bestRaw ()) $raw (max $bestRaw $raw)))))
+       (if (== $bestRaw ()) $raw (if (betterScore $raw 0 $bestRaw 0) $raw $bestRaw)))))
 
 ;; Project the raw-best score directly from a deme's attached scored rows.
 (= (bestRawDeme $demeSpace)
@@ -264,55 +264,23 @@
        (mkContinCtx (prepareContinTable (mkITable $columns $labels)) $loss $coefficient))
       ($other $context))))
 
-;; Decode each candidate with the feature order used by its scorer.
-;; $rep -- Representation for the current deme.
-;; $id -- Deme identifier for discrete candidates.
-;; $inst -- Raw knob settings.
-;; $context -- Scoring context with raw or prepared regression data.
-;; Returns: The candidate for both the score cache and the scorer, or a tagged error.
-(= (materializeCandidateForContext $rep $id $inst $context)
-   (case $context
-     (((mkContinCtx $table $loss $coefficient)
-       ;; A standalone reconstruction needs only the feature labels. Leave cell checks to scoring.
-       (case $table
-         (((mkContinData (mkITable $columns $labels) $targets $rows)
-           (finalizeContinCandidate (getRepTree $rep) $inst $labels))
-          ((mkITable $columns $labels)
-           (if (and (isExpression $labels) (!= $labels ()))
-               (finalizeContinCandidate (getRepTree $rep) $inst (List.takeN (- (size-atom $labels) 1) $labels))
-               (mkCEvalError "InvalidTable")))
-          ((mkCEvalError $reason) $table)
-          ($bad (mkCEvalError "InvalidTable")))))
-      ;; Action knobs live in the representation even after treeSpace has been cleared.
-      ((mkActionScoreContext $ratio $trials) (getCandidateHelper $inst (getRepTree $rep)))
-      ((mkActionCtx $trials $ratio $target) (getCandidateHelper $inst (getRepTree $rep)))
-      ($other (getCandidate $rep $id $inst)))))
-
 ;; Score a materialized program without reconstructing it through the
 ;; representation-specific scorer.
-(= (scoreMaterializedTree $tree
+(= (getCscore $tree
                           ((mkITable $rows $labels) $complexityRatio))
    (getCscore (mkITable $rows $labels) $tree
               $complexityRatio &bscoreCache))
 ;; The action arm receives a tagged packed payload from the optimizer. A
 ;; numeric-headed tuple is interpreted as a partial application by PeTTa.
-(= (scoreMaterializedTree $tree (mkActionScoreContext $complexityRatio $nTrials))
+(= (getCscore $tree (mkActionScoreContext $complexityRatio $nTrials))
    (getActionCscore $tree (mkActionCtx $nTrials)
                     $complexityRatio &actionScoreCache))
-(= (scoreMaterializedTree $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
+(= (getCscore $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
    (getActionCscore $tree (mkActionCtx $nTrials)
                     $complexityRatio &actionScoreCache))
 
-;; Score a finalized continuous tree in the same context used by the candidate cache.
-;; $tree -- Reduced candidate or a tagged construction error.
-;; $table -- Raw or prepared regression data.
-;; $loss -- Regression loss.
-;; $coefficient -- Complexity cost per unit.
-;; Returns: A composite score or worstCscore.
-(= (scoreMaterializedTree $tree (mkContinCtx $table $loss $coefficient))
-   (case (continScoreTree $tree $table $loss $coefficient)
-     (((mkCEvalError $reason) (worstCscore))
-      ($score $score))))
+(= (getCscore $tree (mkContinCtx $table $loss $coefficient))
+   (getCscore (mkContinCtx $table $loss $coefficient) $tree $coefficient &bscoreCache))
 
 ;; New rows are marked explicitly with worstCscore. Structural comparison
 ;; states that invariant directly and cannot misclassify a legitimate, very
@@ -330,7 +298,7 @@
             $cache
             (let* (
                    ($tree
-                     (materializeCandidateForContext
+                     (getCandidate
                        $rep $id $inst $context))
                    ($_global
                      (cacheCandidateScore $context $tree $score))
@@ -351,7 +319,7 @@
    (if (scoreNeedsEvaluation $score)
        (let* (
               ($tree
-                (materializeCandidateForContext
+                (getCandidate
                   $rep $id $inst $context))
               ($batchScore
                 (cachedScoreForTree $tree $treeScoreCache))
@@ -361,7 +329,7 @@
                     $batchScore))
               (($resolvedScore $didEvaluate $updatedCache)
                 (if (== $runScore ())
-                    (let* (($newScore (scoreMaterializedTree $tree $context))
+                    (let* (($newScore (getCscore $tree $context))
                            ($_cached
                              (cacheCandidateScore $context $tree $newScore)))
                       ($newScore
@@ -561,23 +529,19 @@
 (= (hillClimbing $demeSpace $tTableBscorer $centerInst (mkParams $scorer $scorerArgs))
   (case (mkParams $scorer)
     (
-      ;; Validate the layout at entry. Reuse the schema and prepared data across iterations.
+      ;; Validate the center once. Reuse the knob map for sampling and crossover.
       ((mkParams continScoreTree)
-       (let* (($rep (getDemeRep $demeSpace))
-              ($schema (continFieldSchema $rep))
-              ($initial (case $schema
-                          (((mkCEvalError $reason) $schema)
-                           ($valid (canonicalizeValidatedInstance $valid $centerInst))))))
+       (let* (((mkRep (mkKbMap (mkContinMp $entries)) $tree) (getDemeRep $demeSpace))
+              ($initial (canonicalContinInstance (mkContinMp $entries) $centerInst)))
          (case $initial
            (((mkCEvalError $reason) $initial)
             ($center
-             (let* (((mkRep (mkKbMap (mkContinMp $entries)) $tree) $rep)
-                    ($context (prepareScoringContext $tTableBscorer))
+             (let* (($context (prepareScoringContext $tTableBscorer))
                     ($_seed (seedAttachedCandidateScores $demeSpace $context))
                     ($maxDist (min (param maxDist) (size-atom $entries))))
                (hillClimbing ($maxDist (param minXoverNeighbors) $scorerArgs)
                  (False False False $center 0 0 (worstCscore) (* -1 (pow-math 10 308)) 0 0 1)
-                 $demeSpace ((mkContinMp $entries) 0 $schema $context)
+                 $demeSpace ((mkContinMp $entries) 0 contin $context)
                  $center () estimateNeighborhood crossover sampleNeighborhood transform)))))))
       ((mkParams applyComplexityBasedScore)
         (let*
@@ -676,7 +640,7 @@
           (if (< $configuredLimit 0)
               (pow-math 10 18)
               $configuredLimit))
-        ($continuous (case $size (((mkFieldSchema $fields) True) ($other False))))
+        ($continuous (== $size contin))
         ($nNewNeighbors (if (and $continuous (>= $currentNInstances $maxEvals)) 0
                             (nNewInstances $d $maxEvals $currentNInstances $totalNNeighbors)))
 
@@ -707,12 +671,12 @@
           (if $xOver
               (let* (($parents (sampleWindow (getDemeInstances $demeSpace) $prevStart $prevSize))
                      ($offspring ($crossoverFunction $parents $nNewNeighbors $prevCenter)))
-                (if $continuous (canonicalizeOffspring $size $offspring) $offspring))
+                (if $continuous (canonicalizeOffspring $neighborhood $offspring) $offspring))
               (case $size
                 ((() ($samplingFunction $totalNNeighbors $nNewNeighbors $centerInst
                                         (mkITable $rowOCoeff $neighborhood) $d))
-                 ((mkFieldSchema $fields)
-                  ($samplingFunction $totalNNeighbors $nNewNeighbors $centerInst $size $demeSpace $d))
+                 (contin
+                  ($samplingFunction $totalNNeighbors $nNewNeighbors $centerInst $neighborhood $demeSpace $d))
                  ($other ($samplingFunction $totalNNeighbors $nNewNeighbors $centerInst $demeSpace $d))))))
         ;; Store each vector once. Filtering changes the scoring queue, never the next parent pool.
         (($updatedInstSet $freshCount) (appendNewInstances $demeSpace $proposals))

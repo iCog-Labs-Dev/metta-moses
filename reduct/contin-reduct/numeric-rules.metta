@@ -56,87 +56,102 @@
 ;; $args -- Sine operand list.
 ;; Returns: The sine with its reduced phase, or the FP_NAN code 0 for a nonfinite phase.
 ;; Example -- (c_sin (c_add 3 x -3)) -> (c_sin (c_add 0.0 x))
-(= (reduceSin $args)
-   (case $args
-     ((($arg)
-       (let* ((($terms $isSum) (case $arg (((mkTree (mkNode c_add) $xs) ($xs True)) ($other ($args False)))))
-              ($constants (filter-atom $terms $term (isContinConstant $term))))
-         (if (== $constants ()) (mkTree (mkNode c_sin) $args)
-             (let $phase (foldl-atom $constants 0.0 $acc $term (py-call (operator.add $acc (leafValue $term))))
-               (if (isFiniteNumber $phase)
-                   (let $leaf (continLeafTree (normalizeSinPhase $phase))
-                     (if $isSum
-                         (let* (($others (filter-atom $terms $term (not (isContinConstant $term))))
-                                ($sum (replaceOperandGroup $terms (car-atom $constants) $others $leaf)))
-                           (mkTree (mkNode c_sin) ((mkTree (mkNode c_add) $sum))))
-                         (mkTree (mkNode c_sin) ($leaf))))
-                   (continLeafTree 0.0))))))
-      ($other (mkTree (mkNode c_sin) $args)))))
+(= (reduceSin $tree)
+   (case $tree
+     (((mkTree (mkNode c_sin) $args)
+       (case $args
+         ((($arg)
+           (let* ((($terms $isSum) (case $arg (((mkTree (mkNode c_add) $xs) ($xs True)) ($other ($args False)))))
+                  ($constants (filter-atom $terms $term (isContinConstant $term))))
+             (if (== $constants ()) (mkTree (mkNode c_sin) $args)
+                 (let $phase (foldl-atom $constants 0.0 $acc $term (py-call (operator.add $acc (leafValue $term))))
+                   (if (isFiniteNumber $phase)
+                       (let $leaf (continLeafTree (normalizeSinPhase $phase))
+                         (if $isSum
+                             (let* (($others (filter-atom $terms $term (not (isContinConstant $term))))
+                                    ($sum (replaceOperandGroup $terms (car-atom $constants) $others $leaf)))
+                               (mkTree (mkNode c_sin) ((mkTree (mkNode c_add) $sum))))
+                             (mkTree (mkNode c_sin) ($leaf))))
+                       (continLeafTree 0.0))))))
+          ($other (mkTree (mkNode c_sin) $args)))))
+      ($other $tree))))
 
 ;; Extract exponentials from a logarithm or invert a constant numerator (contin_rules.cc:793-857).
 ;; Classic accepts nonfinite constants here. The reciprocal of positive infinity is zero.
 ;; $args -- Logarithm operand list.
 ;; Returns: The classic sum, negative logarithm or FP_INFINITE code 1 for log(0/x).
 ;; Example -- (c_log (c_mul (c_exp x) y)) -> (c_add (c_log (c_mul y)) x)
-(= (reduceLogDivTimes $args)
-   (case $args
-     ((((mkTree (mkNode c_exp) ($x))) $x)
-      (((mkTree (mkNode c_mul) $terms))
-       (let ($xs $rest) (splitUnary c_exp $terms)
-         (if (== $xs ()) (mkTree (mkNode c_log) $args)
-             (mkTree (mkNode c_add)
-               (if (== $rest ()) $xs
-                   (cons (mkTree (mkNode c_log) ((mkTree (mkNode c_mul) $rest))) $xs))))))
-      (((mkTree (mkNode c_div) ($num $den)))
-       (if (isLeafValue $num 0) (continLeafTree 1.0)
-           (if (isContinConstant $num)
-               (let $scale (continLeafTree (py-call (operator.truediv 1.0 (leafValue $num))))
-                 (mkTree (mkNode c_mul)
-                   ((mkTree (mkNode c_log) ((mkTree (mkNode c_mul) ($scale $den)))) (continLeafTree -1.0))))
-               (mkTree (mkNode c_log) $args))))
-      ($other (mkTree (mkNode c_log) $args)))))
+(= (reduceLogDivTimes $tree)
+   (case $tree
+     (((mkTree (mkNode c_log) $args)
+       (case $args
+         ((((mkTree (mkNode c_exp) ($x))) $x)
+          (((mkTree (mkNode c_mul) $terms))
+           (let ($xs $rest) (splitUnary c_exp $terms)
+             (if (== $xs ()) (mkTree (mkNode c_log) $args)
+                 (mkTree (mkNode c_add)
+                   (if (== $rest ()) $xs
+                       (cons (mkTree (mkNode c_log) ((mkTree (mkNode c_mul) $rest))) $xs))))))
+          (((mkTree (mkNode c_div) ($num $den)))
+           (if (isLeafValue $num 0) (continLeafTree 1.0)
+               (if (isContinConstant $num)
+                   (let $scale (continLeafTree (py-call (operator.truediv 1.0 (leafValue $num))))
+                     (mkTree (mkNode c_mul)
+                       ((mkTree (mkNode c_log) ((mkTree (mkNode c_mul) ($scale $den)))) (continLeafTree -1.0))))
+                   (mkTree (mkNode c_log) $args))))
+          ($other (mkTree (mkNode c_log) $args)))))
+      ($other $tree))))
 
 ;; Merge exponentials at the first exponential factor (contin_rules.cc:861–884).
 ;; $terms -- Product factors.
 ;; Returns: The product with the combined exponential in place.
 ;; Example -- (c_mul (c_exp x) (c_exp y)) -> (c_mul (c_exp (c_add x y)))
-(= (reduceExpTimes $terms)
-   (let ($xs $rest) (splitUnary c_exp $terms)
-     (if (> (List.length $xs) 1)
-         (let* (($first (mkTree (mkNode c_exp) ((car-atom $xs))))
-                ($combined (mkTree (mkNode c_exp) ((mkTree (mkNode c_add) (moveAfterFirst $xs))))))
-           (mkTree (mkNode c_mul) (replaceOperandGroup $terms $first $rest $combined)))
-         (mkTree (mkNode c_mul) $terms))))
+(= (reduceExpTimes $tree)
+   (case $tree
+     (((mkTree (mkNode c_mul) $terms)
+       (let ($xs $rest) (splitUnary c_exp $terms)
+         (if (> (List.length $xs) 1)
+             (let* (($first (mkTree (mkNode c_exp) ((car-atom $xs))))
+                    ($combined (mkTree (mkNode c_exp) ((mkTree (mkNode c_add) (moveAfterFirst $xs))))))
+               (mkTree (mkNode c_mul) (replaceOperandGroup $terms $first $rest $combined)))
+             (mkTree (mkNode c_mul) $terms))))
+      ($other $tree))))
 
 ;; Insert -1 after the first factor of the exponent (contin_rules.cc:888–915).
 ;; $args -- Dividend and divisor.
 ;; Returns: A product with the negated exponent or the unchanged division.
 ;; Example -- (c_div x (c_exp (c_mul y z))) -> (c_mul x (c_exp (c_mul y -1.0 z)))
-(= (reduceExpDiv $args)
-   (case $args
-     ((($num (mkTree (mkNode c_exp) ($x)))
-       (case (arithmeticFactors $x)
-         (((cons $first $rest)
-           (let $negated (mkTree (mkNode c_mul) (cons $first (cons (continLeafTree -1.0) $rest)))
-             (mkTree (mkNode c_mul) ($num (mkTree (mkNode c_exp) ($negated))))))
-          (() (mkTree (mkNode c_div) $args)))))
-      ($other (mkTree (mkNode c_div) $args)))))
+(= (reduceExpDiv $tree)
+   (case $tree
+     (((mkTree (mkNode c_div) $args)
+       (case $args
+         ((($num (mkTree (mkNode c_exp) ($x)))
+           (case (arithmeticFactors $x)
+             (((cons $first $rest)
+               (let $negated (mkTree (mkNode c_mul) (cons $first (cons (continLeafTree -1.0) $rest)))
+                 (mkTree (mkNode c_mul) ($num (mkTree (mkNode c_exp) ($negated))))))
+              (() (mkTree (mkNode c_div) $args)))))
+          ($other (mkTree (mkNode c_div) $args)))))
+      ($other $tree))))
 
 ;; Extract logarithms from an exponent when ABS_LOG is disabled (contin_rules.cc:919).
 ;; $args -- Exponent operand list.
 ;; Returns: The product of the log arguments and any remaining exponential.
 ;; Example -- (c_exp (c_add (c_log x) y)) -> (c_mul (c_exp (c_add y)) x)
-(= (reduceExpLog $args)
-   (case $args
-     ((((mkTree (mkNode c_log) ($x))) $x)
-      (((mkTree (mkNode c_add) $terms))
-       (let ($xs $rest) (splitUnary c_log $terms)
-         (if (== $xs ()) (mkTree (mkNode c_exp) $args)
-             (let $factors (moveAfterFirst $xs)
-               (mkTree (mkNode c_mul)
-                 (if (== $rest ()) $factors
-                     (cons (mkTree (mkNode c_exp) ((mkTree (mkNode c_add) $rest))) $factors)))))))
-      ($other (mkTree (mkNode c_exp) $args)))))
+(= (reduceExpLog $tree)
+   (case $tree
+     (((mkTree (mkNode c_exp) $args)
+       (case $args
+         ((((mkTree (mkNode c_log) ($x))) $x)
+          (((mkTree (mkNode c_add) $terms))
+           (let ($xs $rest) (splitUnary c_log $terms)
+             (if (== $xs ()) (mkTree (mkNode c_exp) $args)
+                 (let $factors (moveAfterFirst $xs)
+                   (mkTree (mkNode c_mul)
+                     (if (== $rest ()) $factors
+                         (cons (mkTree (mkNode c_exp) ((mkTree (mkNode c_add) $rest))) $factors)))))))
+          ($other (mkTree (mkNode c_exp) $args)))))
+      ($other $tree))))
 
 ;; Separate negative logarithms while keeping all other terms in their original order.
 ;; $terms -- Addends before the logarithm rule.
@@ -157,13 +172,16 @@
 ;; $terms -- Addends in traversal order.
 ;; Returns: The sum with the combined log, or the original sum if no positive log exists.
 ;; Example -- (c_add (c_log x) (c_mul -1 (c_log y))) -> (c_add (c_log (c_div x y)))
-(= (reduceSumLog $terms)
-   (let* ((($negative $remaining) (splitNegativeLogs $terms))
-          (($positive $other) (splitUnary c_log $remaining)))
-     (if (== $positive ()) (mkTree (mkNode c_add) $terms)
-         (let* (($first (mkTree (mkNode c_log) ((car-atom $positive))))
-                ($num (groupOperands c_mul (moveAfterFirst $positive)))
-                ($arg (if (== $negative ()) $num
-                          (mkTree (mkNode c_div) ($num (groupOperands c_mul (moveAfterFirst $negative))))))
-                ($combined (mkTree (mkNode c_log) ($arg))))
-           (mkTree (mkNode c_add) (replaceOperandGroup $remaining $first $other $combined))))))
+(= (reduceSumLog $tree)
+   (case $tree
+     (((mkTree (mkNode c_add) $terms)
+       (let* ((($negative $remaining) (splitNegativeLogs $terms))
+              (($positive $other) (splitUnary c_log $remaining)))
+         (if (== $positive ()) (mkTree (mkNode c_add) $terms)
+             (let* (($first (mkTree (mkNode c_log) ((car-atom $positive))))
+                    ($num (groupOperands c_mul (moveAfterFirst $positive)))
+                    ($arg (if (== $negative ()) $num
+                              (mkTree (mkNode c_div) ($num (groupOperands c_mul (moveAfterFirst $negative))))))
+                    ($combined (mkTree (mkNode c_log) ($arg))))
+               (mkTree (mkNode c_add) (replaceOperandGroup $remaining $first $other $combined))))))
+      ($other $tree))))

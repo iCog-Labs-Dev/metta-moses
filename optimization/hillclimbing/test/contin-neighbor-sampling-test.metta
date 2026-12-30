@@ -1,36 +1,40 @@
 !(import! &self ../../../deme/demeSpaceName.py)
 !(import! &self ../../../moses-imports)
+!(import! &self ../../../representation/tests/contin-test-helpers)
+
+;; The sampler needs only the compact knob map.
+(= (neighborTestMap (mkRep (mkKbMap $map) $tree)) $map)
 
 ;; Build a zero coefficient for a single regression feature.
 ;; $depth -- Number of trits reserved for the coefficient.
 ;; Returns: The representation of 0 * x.
 (= (neighborTestRep $depth)
-   (representation (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree x))) 1.0 2.0 $depth))
+   (testContinRep (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree x))) 1.0 2.0 $depth))
 
 ;; Classic vary_n_knobs at f88ccd327. Extend, flip or remove the last move.
-!(assertEqual (generateAllInNeighborhoodForContin (continFieldSchema (neighborTestRep 3)) (mkInst (0 2 1)) 1)
+!(assertEqual (generateAllInNeighborhoodForContin (neighborTestMap (neighborTestRep 3)) (mkInst (0 2 1)) 1)
               ((mkInst (1 0 0)) (mkInst (2 0 0))))
-!(assertEqual (generateAllInNeighborhoodForContin (continFieldSchema (neighborTestRep 3)) (mkInst (2 1 0)) 1)
+!(assertEqual (generateAllInNeighborhoodForContin (neighborTestMap (neighborTestRep 3)) (mkInst (2 1 0)) 1)
               ((mkInst (2 1 1)) (mkInst (2 1 2)) (mkInst (2 2 0)) (mkInst (2 0 0)) (mkInst (1 1 0))))
-!(assertEqual (generateAllInNeighborhoodForContin (continFieldSchema (neighborTestRep 3)) (mkInst (2 1 2)) 1)
+!(assertEqual (generateAllInNeighborhoodForContin (neighborTestMap (neighborTestRep 3)) (mkInst (2 1 2)) 1)
               ((mkInst (2 1 1)) (mkInst (2 1 0)) (mkInst (2 2 2)) (mkInst (1 1 2))))
-!(assertEqual (generateAllInNeighborhoodForContin (continFieldSchema (neighborTestRep 3)) (mkInst (3 0 0)) 1)
+!(assertEqual (generateAllInNeighborhoodForContin (neighborTestMap (neighborTestRep 3)) (mkInst (3 0 0)) 1)
               (mkCEvalError "InvalidInstance"))
 
 ;; Classic counts four information bits for two continuous knobs of any depth.
 ;; Returns: A two-knob sum with two trits per knob.
 (= (twoKnobRep)
-   (representation (mkTree (mkNode c_add) ((continLeafTree 0) (continLeafTree 1))) 1.0 2.0 2))
+   (testContinRep (mkTree (mkNode c_add) ((continLeafTree 0) (continLeafTree 1))) 1.0 2.0 2))
 
 !(assertEqual (let (mkRep (mkKbMap $map) $tree) (twoKnobRep)
                 ((estimateNeighborhood 1 $map) (estimateNeighborhood 2 $map)))
               (8 6))
 
 ;; Measured with classic vary_n_knobs at f88ccd327, including removal of both moves.
-!(assertEqual (generateAllInNeighborhoodForContin (continFieldSchema (neighborTestRep 3)) (mkInst (2 1 0)) 2)
+!(assertEqual (generateAllInNeighborhoodForContin (neighborTestMap (neighborTestRep 3)) (mkInst (2 1 0)) 2)
               ((mkInst (2 2 1)) (mkInst (2 2 2)) (mkInst (1 1 1)) (mkInst (1 1 2))
                (mkInst (1 2 0)) (mkInst (1 0 0)) (mkInst (0 0 0))))
-!(assertEqual (generateAllInNeighborhoodForContin (continFieldSchema (twoKnobRep)) (mkInst (0 0 0 0)) 1)
+!(assertEqual (generateAllInNeighborhoodForContin (neighborTestMap (twoKnobRep)) (mkInst (0 0 0 0)) 1)
               ((mkInst (0 0 1 0)) (mkInst (0 0 2 0)) (mkInst (1 0 0 0)) (mkInst (2 0 0 0))))
 
 ;; Moves after Stop have no effect. Store both offspring as one canonical instance.
@@ -87,7 +91,7 @@
 ;; A feature without numeric constants has no neighbors.
 !(assertEqual
    (let* (($_cache (resetCandidateScoreCache))
-          ($rep (representation (continLeafTree x) 1 2 2))
+          ($rep (testContinRep (continLeafTree x) 1 2 2))
           ($deme (createDemeSpace $rep (mkDemeId "continuous-fixed")))
           ($context (mkContinCtx (mkITable ((1) (3)) (x y)) squared_error 0.0))
           (($center $done $state) (hillClimbing $deme $context (mkInst ()))))
@@ -108,7 +112,7 @@
    (let* (($_cache (resetCandidateScoreCache))
           ($left (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree x))))
           ($right (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree y))))
-          ($rep (representation (mkTree (mkNode c_add) ($left $right)) 1 2 1))
+          ($rep (testContinRep (mkTree (mkNode c_add) ($left $right)) 1 2 1))
           ($deme (createDemeSpace $rep (mkDemeId "continuous-sum")))
           ($context (mkContinCtx (mkITable ((0 1) (1 0) (1 1)) (x y target)) squared_error 0.0))
           (($done $count) (optimizeDemeCounted $deme (optimizerContextFor $context 0) hillClimbing 6)))
@@ -124,7 +128,7 @@
 ;; Both factors must move to make 0 * 0 equal 1. The nine rows reduce to 0, 1 and -1.
 !(assertEqual
    (let* (($_cache (resetCandidateScoreCache))
-          ($rep (representation (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree 0))) 1 2 1))
+          ($rep (testContinRep (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree 0))) 1 2 1))
           ($deme (createDemeSpace $rep (mkDemeId "continuous-wider")))
           ($context (mkContinCtx (mkITable ((1)) (target)) squared_error 0.0))
           (($center $done $state) (hillClimbing $deme $context (mkInst (0 0)))))
@@ -148,7 +152,7 @@
           ((($deme) $count) (expandSelectedExemplarCounted $seed 0 1 $context 0 hillClimbing 20))
           ((mkExemplar $best $id $score $bscore) (rawBestExemplarFromDeme $deme $context)))
      ($count (bestRawDeme $deme) (continEval $best ((x 5)))))
-   (7 0.0 (mkCEvalOk 30.0)))
+   (7 0.0 30.0))
 
 !(set-param continDepth (get-state &savedDepth))
 !(set-param ignoreOps (get-state &savedIgnore))
@@ -164,7 +168,7 @@
           ($_cols (resetContinSubtreeCache))
           ($term (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree x))))
           ($sum (mkTree (mkNode c_add) ($term (continLeafTree z))))
-          ($rep (representation (mkTree (mkNode c_sin) ($sum)) 1.0 2.0 2))
+          ($rep (testContinRep (mkTree (mkNode c_sin) ($sum)) 1.0 2.0 2))
           ($deme (createDemeSpace $rep (mkDemeId "continuous-revisited-parents")))
           ($context (mkContinCtx (mkITable ((2.1) (4.5) (-0.30354151270842933)) (x z y)) squared_error 0.0))
           ($previous (get-state &localEvalLimit))

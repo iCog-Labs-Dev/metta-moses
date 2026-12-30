@@ -6,20 +6,19 @@
    (if (== $children ())
        (== (get-type $op) Number)
        (if (isContinOperator $op)
-           (foldl-atom $children True $closed $child
-             (if $closed (isClosedArithmetic $child) False))
+           (all (List.map isClosedArithmetic $children))
            False)))
 
 ;; Fold direct constants and retain the overflow vertex as in general_rules.cc:93–98.
 ;; $tree -- Arithmetic node after the bottom-up constant pass.
 ;; Returns: The folded leaf or the unchanged tree when an operand is symbolic.
 ;; Example -- (c_exp 1000) -> inf
-(= (evalConstants $tree)
+(= (foldConstantNode $tree)
    (let (mkTree (mkNode $op) $args) $tree
-     (if (foldl-atom $args True $ok $arg (if $ok (isContinConstant $arg) False))
+     (if (all (List.map isContinConstant $args))
          (case (continEval $tree ())
-           (((mkCEvalOk $value) (continLeafTree $value))
-            ((mkCEvalError $reason) (foldOverflow $tree $args))))
+           (((mkCEvalError $reason) (foldOverflow $tree $args))
+            ($value (continLeafTree $value))))
          $tree)))
 
 ;; Recover the signed result hidden by the evaluator's error tag (eval.cc:179–267).
@@ -52,6 +51,27 @@
 (= (evalClosedConstants $tree)
    (if (isClosedArithmetic $tree)
        (case (continEval $tree ())
-         (((mkCEvalOk $value) (continLeafTree $value))
-          ($failed $tree)))
+         (((mkCEvalError $reason) $tree)
+          ($value (continLeafTree $value))))
        $tree))
+
+;; Include overflow leaves from child folds in the constant group (general_rules.cc:62–98).
+;; $operator -- Addition or multiplication.
+;; $children -- Operands after leveling.
+;; Returns: The reordered tree with the folded constant at the end.
+;; Example -- (c_add 2 x 3) -> (c_add x 5.0)
+(= (foldAssociativeConstants $operator $children)
+   (let* ((($constants $others) (partitionOperands isContinConstant $children))
+          ($count (List.length $constants)))
+     (if (or (> $count 1) (and (== $count 1) (hasOneAtom $children)))
+         (let $folded (foldConstantNode (mkTree (mkNode $operator) $constants))
+           (if (== $others ()) $folded
+               (mkTree (mkNode $operator) (List.concat $others ($folded)))))
+         (mkTree (mkNode $operator) (List.concat $constants $others)))))
+
+;; Combine constants in sums and products even when some operands are symbolic.
+(= (evalConstants $tree)
+   (let (mkTree (mkNode $op) $children) $tree
+     (if (List.contains $op (quote (c_add c_mul)))
+         (foldAssociativeConstants $op $children)
+         (if (== $children ()) $tree (foldConstantNode $tree)))))

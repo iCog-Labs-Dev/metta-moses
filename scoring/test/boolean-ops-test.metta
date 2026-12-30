@@ -72,11 +72,11 @@
    (assertEqual (preOrderExp (buildTree $cand)) $exp))
 ;; A null knob disappears between siblings and yields an empty expression on its own.
 !(assertEqual (preOrderExp (mkKnob (mkNullVex ()) k 0)) ())
-!(assertEqual (childrenExp ((mkTree (mkNode A) ()) (mkKnob (mkNullVex ()) k 0) (mkTree (mkNode B) ())))
+!(assertEqual (childrenExp ((mkTree (mkNode A) ()) (mkKnob (mkNullVex ()) k 0) (mkTree (mkNode B) ())) booleanLeaf)
               (A B))
 ;; childrenExp maps preOrderExp over child Trees.
 !(let* (($children (cons (mkTree (mkNode A) ()) (cons (mkTree (mkNode B) ()) ()))) ($exp (quote (A B))))
-   (assertEqual (childrenExp $children) $exp))
+   (assertEqual (childrenExp $children booleanLeaf) $exp))
 
 ;; ---- Per-row primitives: node template (built once) + sealed/unify/reduce ----
 ;; mkNodeTemplate mints one fresh unbound var per child (inline map-atom:

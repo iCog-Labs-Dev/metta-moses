@@ -80,17 +80,11 @@
                          $_bestBscore)
               $best)
            )
-       (if (> $candidateRaw $bestRaw)
-           $candidate
-           (if (< $candidateRaw $bestRaw)
-               $best
-               (if (< $candidateComplexity $bestComplexity)
-                   $candidate
-                   $best))))))
+       (if (betterScore $candidateRaw $candidateComplexity $bestRaw $bestComplexity) $candidate $best))))
 
 ;; Normalize the scores into Boltzmann weights. An infinite score gets weight 0.
 ;; (: normalizeProbs (-> Number Number (List Number) (List Number)))
-(= (normalizeProbs $invTemp $best $xs) (map-atom $xs $x (if (isinf-math $x) 0 (exp (* (- $x $best) $invTemp)))))
+(= (normalizeProbs $invTemp $best $xs) (map-atom $xs $x (if (or (isnan-math $x) (isinf-math $x)) 0 (exp (* (- $x $best) $invTemp)))))
 
 ;; The main roulette select function
 ;;      $metaPop -- (OS (Exemplar $a)) -- list of exemplars

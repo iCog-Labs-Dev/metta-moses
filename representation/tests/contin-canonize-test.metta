@@ -1,5 +1,6 @@
 !(import! &self ../../deme/demeSpaceName.py)
 !(import! &self ../../moses-imports)
+!(import! &self ../../representation/tests/contin-test-helpers)
 
 ;; Build an input or expected tree without evaluating the arithmetic heads.
 ;; $expr -- Quoted arithmetic expression or leaf.
@@ -52,7 +53,7 @@
          ($context (mkContinCtx (mkITable ((4) (2) (9)) (y x target)) squared_error 0.0))
          (($deme) (createSelectedDemes $seed 0 1 (prepareScoringContext $context)))
          ($rep (getDemeRep $deme))
-         ($inst (schemaDefaultInstance (continFieldSchema $rep))))
+         ($inst (let (mkRep (mkKbMap $map) $annotated) $rep (mkInst (createInitialInstance $map)))))
     (getCandidate $rep $inst))
   (canonTestTree (quote (c_add (c_mul (c_add 0.0 (c_mul 0.0 y) (c_mul 0.0 x)) 1.0) 0.0))))
 
@@ -61,19 +62,19 @@
 ;; MeTTa keeps the numeric leaves in tree order. See representation/continuous-knobs.md.
 !(assertEqual
    (let* (($tree (continCanonize (canonTestTree (quote (c_add x 0))) (x)))
-          ($rep (representation $tree 1.0 2.0 5))
-          ((mkInst $stops) (schemaDefaultInstance (continFieldSchema $rep))))
+          ($rep (testContinRep $tree 1.0 2.0 5))
+          ((mkInst $stops) (let (mkRep (mkKbMap $map) $annotated) $rep (mkInst (createInitialInstance $map)))))
      (map-atom (0 5 10 15 20) $start
-       (finalizeContinCandidate $rep (mkInst (List.replaceAt $stops $start 2)) (x))))
+       (getCandidate $rep regression (mkInst (List.replaceAt $stops $start 2)) (mkContinCtx (mkContinData (mkITable () (x)) () 0) squared_error 0))))
    (map-atom (quote ((c_mul 2.0 x) (c_add 1.0 x) (c_add x x) (c_mul 2.0 x) (c_add 1.0 x)))
              $expr (canonTestTree $expr)))
 
 ;; Standalone labels, invalid tables and undeclared inputs fail at their respective boundaries.
-!(assertEqual (createRepresentation 1 (continLeafTree x) (x x))
+!(assertEqual (createRepresentation contin 1 (continLeafTree x) (mkContinData (mkITable () (x x)) () 0) None False () None ())
               (mkCEvalError "InvalidClassicContinLabels"))
-!(assertEqual (createRepresentation 1 (continLeafTree x) (prepareContinTable (mkITable ((1) (3)) (x x))))
+!(assertEqual (createRepresentation contin 1 (continLeafTree x) (prepareContinTable (mkITable ((1) (3)) (x x))) None False () None ())
               (mkCEvalError "InvalidTable"))
-!(assertEqual (createRepresentation 1 (continLeafTree target) (prepareContinTable (mkITable ((1) (3)) (x target))))
+!(assertEqual (createRepresentation contin 1 (continLeafTree target) (prepareContinTable (mkITable ((1) (3)) (x target))) None False () None ())
               (mkCEvalError "InvalidTree"))
 
 ;; Rebuild the original port's affine and nonlinear fixtures at the default instance.
@@ -81,9 +82,9 @@
 ;; $labels -- Ordered feature names.
 ;; Returns: The reduced candidate with every trit set to Stop.
 (= (defaultCanonCandidate $expr $labels)
-   (let* ((($rep) (createRepresentation 1 (canonTestTree $expr) $labels))
-          ($inst (schemaDefaultInstance (continFieldSchema $rep))))
-     (finalizeContinCandidate $rep $inst $labels)))
+   (let* ((($rep) (createRepresentation contin 1 (canonTestTree $expr) (mkContinData (mkITable () $labels) () 0) None False () None ()))
+          ($inst (let (mkRep (mkKbMap $map) $annotated) $rep (mkInst (createInitialInstance $map)))))
+     (getCandidate $rep regression $inst (mkContinCtx (mkContinData (mkITable () $labels) () 0) squared_error 0))))
 
 ;; Original affine fixtures include string labels, a missing feature and a constant-only table.
 !(assertEqual (defaultCanonCandidate "feature name" ("feature name")) (continLeafTree "feature name"))
@@ -122,12 +123,12 @@
 ;; With all knobs at Stop, inactive log(0) terms stay unread. The candidate still evaluates to 2x + 1.
 !(assertEqual
    (let* (($seed (canonTestTree (quote (c_add (c_mul 2 x) 1))))
-          (($rep $same) (createRepresentation 2 $seed (x)))
-          ($inst (schemaDefaultInstance (continFieldSchema $rep)))
+          (($rep $same) (createRepresentation contin 2 $seed (mkContinData (mkITable () (x)) () 0) None False () None ()))
+          ($inst (let (mkRep (mkKbMap $map) $annotated) $rep (mkInst (createInitialInstance $map))))
           ($tree (getCandidate $rep $inst))
-          ($reduced (finalizeContinCandidate $same $inst (x))))
+          ($reduced (getCandidate $same regression $inst (mkContinCtx (mkContinData (mkITable () (x)) () 0) squared_error 0))))
      ((== $rep $same) (continEval $tree ((x 3))) (continEval $reduced ((x 3)))))
-   (True (mkCEvalOk 7.0) (mkCEvalOk 7.0)))
+   (True 7.0 7.0))
 
 ;; The original nonlinear fixtures must survive reconstruction with all the added terms inactive.
 !(assertEqual (defaultCanonCandidate 0 (x)) (continLeafTree 0.0))

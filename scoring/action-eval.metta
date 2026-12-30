@@ -95,10 +95,3 @@
    (if (== (get-metatype $value) Grounded)
        (if (isActionGroundLiteral $value) $value (quote ($value ())))
        (quote ($value ()))))
-
-;; Convert the controlled subtree using the same action leaf rules.
-;; $tree -- Controlled subtree or null vertex.
-;; $knob -- Action knob metadata.
-;; $index -- Knob position in the instance.
-;; Returns: A wrapped subtree or an empty placeholder.
-(= (actionLeaf (mkKnob $tree $knob $index)) (knobExp $tree actionLeaf))

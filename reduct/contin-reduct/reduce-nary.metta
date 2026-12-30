@@ -17,6 +17,6 @@
                    (reduceOrderedNary $op (List.concat $inner (cons $second $tail)))
                    (if (and (isNumericLeaf $first) (isNumericLeaf $second))
                        (case (continEval (mkTree (mkNode $op) ($first $second)) ())
-                         (((mkCEvalOk $value) (reduceOrderedNary $op (cons (continLeafTree $value) $tail)))
-                          ($failed (mkTree (mkNode $op) $terms))))
+                         (((mkCEvalError $reason) (mkTree (mkNode $op) $terms))
+                          ($value (reduceOrderedNary $op (cons (continLeafTree $value) $tail)))))
                        (mkTree (mkNode $op) (orderLeafPair $op $terms)))))))))))

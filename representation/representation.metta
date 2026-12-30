@@ -19,7 +19,7 @@
             $scorerType                 ;; can MI or precision_bscore
             $featureSelectionDeme       ;; working DemeSpace used by hill-climbing feature selection
         )
-        (representation $nDeme $exemplar (mkITable $table $labels) $ftSelectionAlgo $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme True))
+        (representation boolean $nDeme $exemplar (mkITable $table $labels) $ftSelectionAlgo $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme True))
 
 ;; restrictToIncorrect -- classic restrict_incorrect: feed feature selection only
 ;; the rows the exemplar mispredicts, with the exemplar's own columns blanked out.
@@ -53,21 +53,22 @@
 (= (isConstantOutput $rows $len)
    (<= (size-atom (unique-atom (map-atom $rows $r (index-atom $r (- $len 1))))) 1))
 
-(= (representation
-;; Boolean representation constructor with optional logical disc probing
-            $nDeme
-            $exemplar
-            (mkITable $table $labels)
-            $ftSelectionAlgo
-            $pruneExemplar
-            $enforcedFts
-            $scorerType
-            $featureSelectionDeme
-            $discProbeDisabled
-        )
-        
+;; Build one typed representation from an exemplar and its available labels.
+(= (representation $type $tree $labels $disabled $ignoreOps)
+   (case (buildKnobs $type $tree () $labels $disabled $ignoreOps)
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      (($built $map) (mkRep (mkKbMap $map) $built)))))
+
+;; Continuous demes share a deterministic layout, including constant-only trees.
+(= (representation $type $nDeme $exemplar $data $ftSelectionAlgo
+                   $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme $discProbeDisabled)
+   (if (== $type contin)
+       (case (representation $type $exemplar (continInputLabels $data)
+                             $discProbeDisabled (param ignoreOps))
+         (((mkCEvalError $reason) (mkCEvalError $reason))
+          ($rep (List.generate $nDeme $rep))))
         (let* (
-                  ;; ($_ (println! (Inside Representation)))
+                  ((mkITable $table $labels) $data)
                   ($exemplarFts  (filter-atom (treeFtsIndices $exemplar $labels) $x (!= $x -1)))
                   ;; ($_ (println! (exemplar features $exemplarFts)))          ;; exemplarFtsIndices function in deme/expand-deme.metta
                  ($allLabels (getInputLabels $labels))                       ;; getInputLabels in deme/expand-deme.metta
@@ -106,17 +107,10 @@
                   ;; ($_ (println! (After filtering empty args: $filterEmptyArgs)))
               )      ;; filter out exemplar arg pairs that have empty arg list
 
-                     (map-atom $filterEmptyArgs ($xmplr $argLabels) 
-                           (let* (
-                                    ;; ($_ (println! (Building representation for arg labels: $argLabels)))
-                                    ;; ($_ (println! (" done buildknobs (:) ")))
-                                    (($updatedTree $dscMp) (buildKnobs $xmplr () $argLabels $discProbeDisabled (param ignoreOps)))
-                                    ($_ (resetState &knobCount))
-                                    ;; ($_ (println! (Building representation for arg labels: $argLabels)))
-                                    ;; ($_ (println! (updated tree and disc map ($updatedTree $dscMp))))
-                                    ;; ($_ (println! ""))
-                                    ($discMap (mkDscMp $dscMp)))
-                                 (mkRep (mkKbMap $discMap) $updatedTree)))))
+         (map-atom $filterEmptyArgs ($xmplr $argLabels)
+           (let* (($rep (representation $type $xmplr $argLabels $discProbeDisabled (param ignoreOps)))
+                  ($_ (resetState &knobCount)))
+             $rep)))))
 
 ;; Action representation: the exemplar and the two vocabularies.
 ;; It builds one representation per call.
@@ -127,21 +121,3 @@
                   ($discMap (mkDscMp $dscMp))
                )
                (mkRep (mkKbMap $discMap) $updatedTree)))
-
-;; Build the continuous representation with the configured search parameters.
-;; $tree -- Continuous exemplar tree.
-;; Returns: The annotated representation or mkCEvalError.
-(= (representation $tree)
-   (representation $tree (param continStepSize) (param continExpansion) (param continDepth)))
-
-;; Pair each knob owner with its specification and keep the annotated tree in the representation.
-;; $tree -- Continuous exemplar tree.
-;; $step -- Initial step size.
-;; $exp -- Step multiplier before the first reversal.
-;; $depth -- Number of trits per knob.
-;; Returns: The annotated representation or mkCEvalError.
-(= (representation $tree $step $exp $depth)
-   (case (buildKnobs $tree $step $exp $depth)
-     (((mkCEvalError $reason) (mkCEvalError $reason))
-      ((mkContinBuild $built $owners $end)
-       (mkRep (mkKbMap (mkContinMp (pairKnobWithSpec $owners))) $built)))))
