@@ -308,3 +308,11 @@
               (mkContinData (mkITable () ()) (3 3) 2))
 ;; Reject a bad target before evaluating even a constant candidate.
 !(assertEqual (prepareContinTable (mkITable ((1 2) (3 bad)) (x target))) (mkCEvalError "InvalidTable"))
+
+;; The fast sorter must follow composite_score::operator< even at negative infinity.
+!(assertEqual
+   (let* (($bad (mkSInst (mkPair (mkInst (0)) (mkCscore 0 0 0 0 (py-call (float nan))))))
+          ($low (mkSInst (mkPair (mkInst (1)) (mkCscore 0 1 0 0 (py-call (float -inf))))))
+          ((mkSInstSet $sorted) (sortDeme (mkSInstSet ($bad $low)))))
+     (List.map getInst $sorted))
+   ((mkInst (1)) (mkInst (0))))

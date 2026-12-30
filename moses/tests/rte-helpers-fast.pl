@@ -192,12 +192,13 @@ is_neg_pair(['NOT', Y], X) :- Y == X, !.
 make_sort_pair_(Inst, Key-Inst) :-
     Inst = ['mkSInst', ['mkPair', _, ['mkCscore', _, Cpxy, _, _, PenSc]]], !,
     sort_key_of_(PenSc, Cpxy, Key).
-make_sort_pair_(Inst, k(1.0Inf, 0)-Inst).  %% shape mismatch — sort last
+make_sort_pair_(Inst, k(2, 0, 0)-Inst).  %% shape mismatch — sort last
 
-sort_key_of_(PenSc, Cpxy, k(NegPS, Cpxy)) :-
+%% The first component keeps even -Inf ahead of NaN (types.cc).
+sort_key_of_(PenSc, Cpxy, k(0, NegPS, Cpxy)) :-
     number(PenSc), PenSc =:= PenSc, !,   %% not NaN
     NegPS is -PenSc.
-sort_key_of_(_, Cpxy, k(1.0Inf, Cpxy)). %% NaN -> sort last
+sort_key_of_(_, _, k(1, 0, 0)). %% NaN -> sort last
 
 %% --- any/2 (utilities/general-helpers.metta:218) ---
 %% MeTTa version: `(once (is-member True $bools))` — `is-member` walks the
