@@ -10,6 +10,8 @@
 ;; sole score memo. Persists for the whole run (a run scores one fixed table);
 ;; it is NOT cleared per generation, mirroring the old &bscoreCache lifetime.
 !(bind! &subtreeCache (new-space))
+!(bind! &rowFunctionCache (new-space))
+!(bind! &rowFunctionCounter (new-state 0))
 
 ;; A run shares numeric columns across candidates on one fixed feature table.
 !(bind! &continSubtreeCache (new-space))
@@ -49,10 +51,16 @@
 ;; Empty the candidate-score cache. Callers ignore the result.
 (= (resetCandidateScoreCache) (emptySpace &candidateScoreCache))
 
-;; Empty the subtree cache. A run scores ONE fixed table, and every entry is
-;; valid only for that table -- call this before scoring against a DIFFERENT
-;; table in the same process (e.g. a test file exercising two tables).
-(= (resetSubtreeCache) (emptySpace &subtreeCache))
+;; Reset before scoring a different table in the same process.
+;; Cached subtree columns contain values from the previous table.
+;; Also clear the compiled row rules and their lookup entries.
+(= (resetSubtreeCache)
+   (let* (($rules (collapse
+                    (match &self (= (rowFunction $key $vars) $body)
+                      (quote (= (rowFunction $key $vars) $body)))))
+          ($_ (map-atom $rules $rule (remove-atom &self $rule)))
+          ($_ (emptySpace &rowFunctionCache)))
+     (emptySpace &subtreeCache)))
 
 ;; Clear numeric columns before a new run or a direct switch to another feature table.
 ;; Returns: The removal results, which callers ignore.

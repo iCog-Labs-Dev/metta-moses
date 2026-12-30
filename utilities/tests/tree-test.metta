@@ -1,5 +1,6 @@
 !(import! &self ../general-helpers)
 !(import! &self ../list-methods)
+!(import! &self ../enum)
 !(import! &self ../nodeId)
 !(import! &self ../../reduct/boolean-reduct/rte-helpers)
 !(import! &self ../../reduct/boolean-reduct/cut-unnecessary-or)
@@ -528,3 +529,47 @@
 
 !(assertEqual (pruneExemplar (mkTree (mkNode AND) (cons (mkTree (mkNode A) ()) (cons (mkTree (mkNode B) ()) ()))) (A B)) 
            (mkTree (mkNode AND) ()))
+
+
+;; An enum literal builds a single leaf.
+!(assertEqual
+  (buildTree (mkEnum "red"))
+  (mkTree (mkNode (mkEnum "red")) ()))
+
+;; Converting the leaf back preserves the enum value.
+!(assertEqual
+  (preOrder (buildTree (mkEnum "red")))
+  (mkEnum "red"))
+
+;; Building the enum literal returns exactly one tree.
+!(assertEqual
+  (size-atom (collapse (buildTree (mkEnum "red"))))
+  1)
+
+;; The conditional tree keeps both branches and the fallback in order.
+!(assertEqual
+  (buildTree (quote (cond (AND A (NOT B)) (mkEnum "red")
+                         (OR C D) (mkEnum "blue") (mkEnum "green"))))
+  (mkTree (mkNode cond)
+    ((mkTree (mkNode AND)
+       ((mkTree (mkNode A) ())
+        (mkTree (mkNode NOT) ((mkTree (mkNode B) ())))))
+     (mkTree (mkNode (mkEnum "red")) ())
+     (mkTree (mkNode OR)
+       ((mkTree (mkNode C) ()) (mkTree (mkNode D) ())))
+     (mkTree (mkNode (mkEnum "blue")) ())
+     (mkTree (mkNode (mkEnum "green")) ()))))
+
+
+;; numeric and enum node costs.
+!(assertEqual (treeComplexity (buildTree (mkEnum "red"))) 0)
+!(assertEqual (treeComplexity (buildTree 2.5)) 1)
+!(assertEqual (treeComplexity (mkTree (mkNode plus) ())) 1)
+;; Quote numeric operator heads so candidate expressions remain data.
+!(assertEqual (treeComplexity (buildTree (quote (greater_than_zero (plus 3.0 (times -1 x)))))) 3)
+!(assertEqual (treeComplexity (buildTree (quote (cond A (mkEnum "red") (mkEnum "blue"))))) 2)
+!(assertEqual (treeComplexity (buildTree (quote (times 0 (plus 1 2))))) 0)
+
+;; An enum-valued input reference has complexity 1.
+(: typedCategory Enum)
+!(assertEqual (treeComplexity (mkTree (mkNode typedCategory) ())) 1)

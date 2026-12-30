@@ -20,6 +20,7 @@
 !(import! &self parameters/cli)
 !(import! &self parameters/domain-loader)
 ;; ---- Utilities ----
+!(import! &self utilities/enum)
 !(import! &self utilities/list-methods)
 !(import! &self utilities/pair)
 !(import! &self utilities/map)
@@ -66,12 +67,22 @@
 
 !(import! &self utilities/tree)
 
+;; ---- Enum / cond reduction rules (after utilities/tree for preOrder/buildTree) ----
+!(import! &self reduct/enum-reduct/enum-helpers)
+!(import! &self reduct/enum-reduct/reduce-cond-const)
+!(import! &self reduct/enum-reduct/reduce-cond-else)
+!(import! &self reduct/enum-reduct/reduce-cond-adjacent)
+!(import! &self reduct/enum-reduct/reduce-cond-arg)
+!(import! &self reduct/enum-reduct/enum-reduction)
+
 ;; ---- Scoring ----
 !(import! &self scoring/cacheSpace)
 !(import! &self scoring/fitness)
 !(import! &self scoring/boolean-ops)
 !(import! &self scoring/contin-ops)
 !(import! &self scoring/contin-eval)
+!(import! &self scoring/enum-ops)
+!(import! &self scoring/numeric-ops)
 ;; Action engine: registry (structural/cleanup operator membership only;
 ;; operator clauses are bare heads found by the evaluator's reduce
 ;; dispatch) -> evaluator -> structural operators.
@@ -92,6 +103,7 @@
 !(import! &self feature-selection/incremental)
 !(import! &self feature-selection/random-feature-selection)
 !(import! &self scoring/precision-bscore)
+!(import! &self scoring/enum-bscore)
 
 ;; ---- Representation ----
 !(import! &self representation/knob-representation)

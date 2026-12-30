@@ -213,6 +213,12 @@
    (testContinRep (mkTree (mkNode c_add) ((regressionFeatureTree) (regressionConstant 0))) 1 2 2))
 ;; Use the same target and loss as the fixture at the top of this file.
 (= (scoreTestContext) (mkContinCtx (regressionCSV "target") squared_error 0.5))
+
+;; The shared entry point must return the fixture's continuous score exactly once.
+!(assertEqual
+   (collapse (getCscore (scoreTestContext) (regressionFeatureTree) 0.0 &bscoreCache))
+   ((mkCscore -5.0 1 0.5 0.0 -5.5)))
+
 ;; Classic behave_cscore.cc:63-85 assigns the worst score to failed candidates.
 !(assertEqual (getCscore
                 (mkTree (mkNode c_div) ((regressionConstant 1) (regressionConstant 0)))

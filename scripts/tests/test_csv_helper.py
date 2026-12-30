@@ -65,6 +65,10 @@ class GeneralisedTableTests(unittest.TestCase):
         result = self._load("score,label\n1,spam\n0,ham\n", target="label")
         self.assertEqual(result,
                          '(mkITable ((True False) (spam ham)) (score label))')
+        self.assertEqual(
+            csv_helper.load_enum_table(self.path, "label"),
+            '(mkITable ((True False) ((mkEnum "spam") (mkEnum "ham"))) (score label))',
+        )
 
     # ------------------------------------------------------------------
     # Target-column reordering

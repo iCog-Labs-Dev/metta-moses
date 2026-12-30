@@ -159,6 +159,20 @@
      (collapse (match &continSubtreeCache (subtree $key $values) $values)))
    ())
 
+;; A continuous instance must ignore an unrelated discrete cache entry.
+;; With one Right step of size 1, the classic stepper moves 2 to 3.
+!(assertEqual
+   (let* (($spec (mkContinSpec 2.0 1.0 2.0 1))
+          ($knob (mkCTK $spec 0))
+          ($rep (mkRep (mkKbMap (mkContinMp (($spec $knob)))) (mkTree $knob ())))
+          ($ctx (mkContinCtx (mkITable ((3.0)) (target)) squared_error 0))
+          ($stale (quote (continCacheProbe (mkInst (2)) stale)))
+          ($_add (add-atom &treeSpace $stale))
+          ($built (collapse (getCandidate $rep continCacheProbe (mkInst (2)) $ctx)))
+          ($_remove (remove-atom &treeSpace $stale)))
+     $built)
+   ((valueTree 3.0)))
+
 ;; A single factor supplies the whole product. A zero first factor skips the missing label.
 !(assertEqual (continEval (opTree c_mul ((valueTree 3))) ()) 3.0)
 !(assertEqual (continEval (opTree c_mul ((valueTree 0) (valueTree missing))) ()) 0.0)

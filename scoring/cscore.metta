@@ -30,16 +30,19 @@
                     )
                     (penalizedCscore $bsum $cpxy $complexityRatio))))
 
-;; Boolean version - uses scoreTree
-;; (: getCscore (-> (ITable $a) (Tree $a) Number $space Cscore))
-(= (getCscore (mkITable $rows $labels) $tree $complexityRatio $scoreSpace)
-   (getCscore $tree $complexityRatio (scoreTree (mkITable $rows $labels) $tree $scoreSpace)))
-
-;; Continuous scoring uses the coefficient in the context and its own subtree cache.
-(= (getCscore (mkContinCtx $table $loss $coefficient) $tree $ratio $scoreSpace)
-   (case (eval (continScoreTree $tree $table $loss $coefficient))
-     (((mkCEvalError $reason) (worstCscore))
-      ($score $score))))
+;; Dispatch once because the generic scorer also matches continuous contexts.
+;; Continuous scores use the context coefficient and classic score_t rounding.
+(= (getCscore $scorer $tree $complexityRatio $scoreSpace)
+   (case $scorer
+     (((mkContinCtx $table $loss $coefficient)
+       (case (eval (continScoreTree $tree $table $loss $coefficient))
+         (((mkCEvalError $reason) (worstCscore))
+          ($score $score))))
+      ($other
+       (let $bs (scoreTree $scorer $tree $scoreSpace)
+         (if-error $bs
+           (worstCscore)
+           (penalizedCscore (sumBScore $bs) (getComplexity $scorer $tree) $complexityRatio)))))))
 
 ;; getComplexityCoef -- calculates the complexity coefficient of a tree   
 ;; takes complexity ratio as input and returns complexity coefficient
