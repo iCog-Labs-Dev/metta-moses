@@ -123,3 +123,13 @@
               ($result $result)))
            (mkCEvalError "InvalidInstance")))
       ($bad (mkCEvalError "InvalidInstance")))))
+
+;; Continuous and action instances decode directly from their representation.
+;; The discrete tree cache can outlive a representation or be cleared between stages.
+(= (getCandidate $rep $id $inst $context)
+   (case $context
+     (((mkContinCtx $table $loss $coefficient) (getCandidate $rep $inst))
+      ((mkActionScoreContext $ratio $trials) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))
+      ((mkActionCtx $trials $ratio $target) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))
+      ((mkActionCtx $trials) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))
+      ($other (getCandidate $rep $id $inst)))))

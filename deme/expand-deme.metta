@@ -131,8 +131,8 @@
          )
      (expandDemesCounted $demes $optimizerContext $optimize $remainingBudget)))
 
-;; Diagnostics materialize each candidate once before treeSpace is cleared.
-(= (diagnosticDemeTrees $demes)
+;; Count the same reduced trees that the score cache and merge use.
+(= (diagnosticDemeTrees $demes $context)
    (List.flatten
      (map-atom $demes $demeSpace
        (let* (
@@ -141,7 +141,7 @@
               ($instances (getDemeInstances $demeSpace))
              )
          (map-atom $instances $scoredInst
-           (getCandidate $rep $demeId (getInst $scoredInst)))))))
+           (getCandidate $rep $demeId (getInst $scoredInst) $context))))))
 
 ;; Breaks raw-score ties by lower complexity; an exact tie retains the earlier candidate.
 (= (betterRawExemplar () $candidate) $candidate)
@@ -172,9 +172,9 @@
 ;; archive, raw-score, and penalized-score information.
 (= (printGenerationDiagnostics
       $remainingGen $nExpansion $selectedExemplar $selectedVisitCount
-      $optimizedDemes $updatedMetaPop ($bestRaw $bestPenalized)
+      $optimizedDemes $mergeContext $updatedMetaPop ($bestRaw $bestPenalized)
       $actualEvaluations $cumulativeEvaluations)
-   (let $candidateTrees (diagnosticDemeTrees $optimizedDemes)
+   (let $candidateTrees (diagnosticDemeTrees $optimizedDemes $mergeContext)
      (println! (GenerationDiagnostics
                  (remaining $remainingGen)
                  (expansion $nExpansion)
@@ -311,7 +311,7 @@
                       (getExemplarPenScore (OS.getByIdx 0 $updatedMetaPop))))
                 ($_diagnostics
                   (if (param diagnostics)
-                      (printGenerationDiagnostics $maxGen $nExpansion $exemplar $selectedVisitCount $optimizedDemes $updatedMetaPop ($bestRaw $bestPenalized) $actualEvaluations $updatedEvaluations)
+                      (printGenerationDiagnostics $maxGen $nExpansion $exemplar $selectedVisitCount $optimizedDemes $mergeContext $updatedMetaPop ($bestRaw $bestPenalized) $actualEvaluations $updatedEvaluations)
                       ()))
                 ($_clear (clearSpace &treeSpace))
                 ($_cut (cut))

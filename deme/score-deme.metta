@@ -12,12 +12,7 @@
 (= (applyComplexityBasedScore $rep $id $instances $itable $complexityRatio)
     (map-atom $instances $i (mkSInst (mkPair $i (complexityBasedScorer $rep $id $i $itable $complexityRatio)))))
 
-;; Action scoring helper: instance -> candidate tree -> episodes -> Cscore.
-;; Scores through the generic action evaluator (getActionCscore,
-;; scoring/action-score.metta) against the fitness configured in
-;; (param fitness). Uses the 3-arg getCandidate:
-;; action reps carry embedded mkASK knobs in a 1-field (mkKbMap (mkDscMp ...))
-;; -- the 4-arg findDiscKnob path requires the 2-field mkDscKbMp shape.
+;; Use the same reduced action tree for batch scoring, cached scoring and merging.
 ;; Params:
 ;;   $rep: The representation object
 ;;   $id: The deme id
@@ -30,7 +25,7 @@
 ;; (: applyActionBasedScore (-> Representation DemeId (List Instance) Number Number (List (ScoredInstance CScore)) (List (ScoredInstance CScore))))
 (= (applyActionBasedScore $rep $id $instances $nTrials $complexityRatio $listOfScoredInst)
    (map-atom $instances $i
-    (let* (($actionTree (getCandidateHelper $i (getRepTree $rep)))
+    (let* (($actionTree (getCandidate $rep $id $i (mkActionCtx $nTrials)))
            ($cscore (getActionCscore $actionTree (mkActionCtx $nTrials) $complexityRatio &actionScoreCache)))
     (mkSInst (mkPair $i $cscore)))))
 
