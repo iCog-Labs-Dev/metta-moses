@@ -17,21 +17,22 @@
 ;; Returns: The opposite Boolean value.
 (= (NOT ($x))  (not $x))
 
-;; Preserve empty logical operators and translate reduct constants to Boolean values.
+;; Keep empty AND, OR and cond nodes wrapped. Convert TRUE and FALSE to Boolean values.
 ;; $value -- Logical operator, constant or input label.
 ;; Returns: A quoted empty operator, Boolean constant or label.
 (= (booleanLeaf (mkTree (mkNode $value) ()))
-   (if (once (is-member $value (quote (AND OR))))
+   (if (once (is-member $value (quote (AND OR cond))))
        ;; The operator must remain data until evalRow supplies its arguments.
        (quote ($value ()))
        (if (== $value TRUE) True (if (== $value FALSE) False $value))))
 
-;; Evaluate a Boolean operator eagerly or read a label from the fixed table.
-;; $exp -- Wrapped operator or label.
-;; $context -- Full-table evaluation context.
-;; Returns: The Boolean column or a missing-label error.
-(= (booleanColumn $exp $context)
+;; Enum constants fill the column. Registered row operators use compiled rules
+;; so cond reads only the selected branch. Other operators combine columns.
+(= (booleanColumn $exp (mkEvalContext $table $n $cache $eval))
    (case $exp
-     ((($op $children) (evalNode $op $children $context mkEager))
-      ($label (let (mkEvalContext $table $n $cache $eval) $context
-                (varColumn $table $label))))))
+     (((mkEnum $value) (List.repeat $n $exp))
+      (($op $children)
+       (if (!= (collapse (match &self (tableRowOperator $op) True)) ())
+           (map-atom (genList 0 (- $n 1)) $row (evalTableRow $exp $table $row))
+           (evalNode $op $children (mkEvalContext $table $n $cache $eval) mkEager)))
+      ($label (varColumn $table $label)))))
