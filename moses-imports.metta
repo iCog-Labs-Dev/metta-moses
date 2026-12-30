@@ -67,6 +67,14 @@
 
 !(import! &self utilities/tree)
 
+;; ---- Enum / cond reduction rules (after utilities/tree for preOrder/buildTree) ----
+!(import! &self reduct/enum-reduct/enum-helpers)
+!(import! &self reduct/enum-reduct/reduce-cond-const)
+!(import! &self reduct/enum-reduct/reduce-cond-else)
+!(import! &self reduct/enum-reduct/reduce-cond-adjacent)
+!(import! &self reduct/enum-reduct/reduce-cond-arg)
+!(import! &self reduct/enum-reduct/enum-reduction)
+
 ;; ---- Scoring ----
 !(import! &self scoring/cacheSpace)
 !(import! &self scoring/fitness)
