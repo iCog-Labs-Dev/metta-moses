@@ -1,6 +1,7 @@
 ;; Exercise both domains with the same load order as moses.metta.
 !(import! &self ../../deme/demeSpaceName.py)
 !(import! &self ../../moses-imports)
+!(import! &self ../../representation/tests/contin-test-helpers)
 
 ;; Build leaves without translating numeric values or labels.
 (= (valueTree $value) (mkTree (mkNode $value) ()))
@@ -88,10 +89,8 @@
 
 ;; Reconstruct a numeric candidate before scoring its columns.
 !(assertEqual
-   (let* (($oldDepth (param continDepth))
-          ($_set (set-param continDepth 1))
-          ($rep (representation contin (linearTree) (x) True ()))
-          ($_restore (set-param continDepth $oldDepth))
+   ;; The two settings address the original slope and bias only.
+   (let* (($rep (testContinRep (linearTree) 1.0 2.0 1))
           ($tree (getCandidate $rep (mkInst (2 1)))))
       (evalContinTable $tree (mkITable ((1 2)) (x))))
    (3.0 6.0))
@@ -164,11 +163,15 @@
 !(assertEqual (continEval (opTree c_mul ((valueTree 3))) ()) 3.0)
 !(assertEqual (continEval (opTree c_mul ((valueTree 0) (valueTree missing))) ()) 0.0)
 
-;; A numeric root and a target-only table still produce one knob in each deme.
+;; A target-only table has no inputs. Every added coefficient starts at Stop.
 !(assertEqual
    (let* (($root (valueTree 2.0))
           ($exemplar (mkExemplar $root (mkDemeId "1") () ()))
           ($context (mkContinCtx (mkITable ((2.0)) (target)) squared_error 0))
           ($demes (createSelectedDemes $exemplar 1 2 $context)))
-     (map-atom $demes $deme (getCandidate (getDemeRep $deme) (mkInst (0 0 0 0 0)))))
+     (map-atom $demes $deme
+       (let* (($rep (getDemeRep $deme))
+              ((mkRep (mkKbMap $map) $tree) $rep)
+              ($inst (mkInst (createInitialInstance $map))))
+         (getCandidate $rep (getDemeId $deme) $inst $context))))
    ((valueTree 2.0) (valueTree 2.0)))
