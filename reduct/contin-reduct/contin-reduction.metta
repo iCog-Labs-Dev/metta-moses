@@ -15,11 +15,6 @@
 ;; Returns: The reduced scoring tree or the first decoding or reduction error.
 ;; Example -- After decoding, (c_div x 2) -> (c_mul 0.5 x).
 (= (finalizeContinCandidate $source $instance $labels)
-   (let $candidate
-     (case $source
-       (((mkRep $map $annotated) (getCandidate $source $instance))
-        ((mkTree $node $children) (getContinCandidate $source $instance))
-        ($bad (mkCEvalError "InvalidContinuousRepresentation"))))
-     (case $candidate
-       (((mkCEvalError $reason) $candidate)
-        ($tree (continReduce $tree $labels reduceScoringDivision))))))
+   (case (getCandidate $source $instance)
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      ($tree (continReduce $tree $labels reduceScoringDivision)))))

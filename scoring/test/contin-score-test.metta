@@ -1,5 +1,6 @@
 !(import! &self ../../deme/demeSpaceName.py)
 !(import! &self ../../moses-imports)
+!(import! &self ../../representation/tests/contin-test-helpers)
 
 (= (regressionCSV $target)
    (parse (py-call (csv_helper.load_table_result "scoring/test/fixtures/regression.csv" $target))))
@@ -62,7 +63,7 @@
 (= (malformedRegressionCSV)
    (parse (py-call (csv_helper.load_table_result "scoring/test/fixtures/malformed-regression.csv" "target"))))
 
-!(assertEqual (isCEvalOk (malformedRegressionCSV)) False)
+!(assertEqual (case (malformedRegressionCSV) (((mkCEvalError $reason) False) ($table True))) False)
 !(assertEqual (continScoreTree (regressionFeatureTree) (malformedRegressionCSV) squared_error 0.0)
               (malformedRegressionCSV))
 
@@ -190,8 +191,8 @@
   (let* (($a (mkContinSpec 10.0 2.0 1.0 1))
          ($b (mkContinSpec -2.0 1.0 2.0 3)))
     (createInitialInstance
-      (mkContinMp (($a (mkContinOwner (mkNodeId (1)) (mkCTK $a 0)))
-                   ($b (mkContinOwner (mkNodeId (2)) (mkCTK $b 1)))))))
+      (mkContinMp (($a (mkCTK $a 0))
+                   ($b (mkCTK $b 1))))))
   (0 0 0 0))
 
 !(resetContinSubtreeCache)
@@ -209,7 +210,7 @@
 !(resetContinSubtreeCache)
 ;; Test the optimizer boundary with a decoded x+0. The scored tree reduces to x.
 (= (scoreTestRep)
-   (representation (mkTree (mkNode c_add) ((regressionFeatureTree) (regressionConstant 0))) 1 2 2))
+   (testContinRep (mkTree (mkNode c_add) ((regressionFeatureTree) (regressionConstant 0))) 1 2 2))
 ;; Use the same target and loss as the fixture at the top of this file.
 (= (scoreTestContext) (mkContinCtx (regressionCSV "target") squared_error 0.5))
 ;; Classic behave_cscore.cc:63-85 assigns the worst score to failed candidates.
@@ -245,7 +246,7 @@
 ;; Score only the default instance through the production incremental dispatcher.
 ;; $deme -- Test deme prepared by shared expansion.
 ;; $context -- Continuous scoring context.
-;; $initial -- Initial instance from the field schema.
+;; $initial -- Initial instance from the knob map.
 ;; Returns: The optimizer result with the measured evaluation count.
 (= (scoreInitialProbe $deme $context $initial)
    (let* (($set (mkSInstSet ((mkSInst (mkPair $initial (worstCscore))))))
@@ -267,7 +268,7 @@
    (1 (mkExemplar (regressionFeatureTree) (mkDemeId (numStr 1)) (mkCscore -5.0 1 0.5 0.0 -5.5) (mkBScore (-1.0 -4.0)))))
 
 ;; The last label always identifies the target, including tables with no features.
-!(assertEqual (materializeCandidateForContext (representation (regressionConstant 3) 1 2 2)
+!(assertEqual (materializeCandidateForContext (testContinRep (regressionConstant 3) 1 2 2)
                 regression (mkInst (0 0)) (mkContinCtx (mkITable ((3 3)) (target)) squared_error 0.0))
               (regressionConstant 3.0))
 !(assertEqual (materializeCandidateForContext (scoreTestRep) regression (mkInst (0 0))
@@ -279,7 +280,7 @@
   (let* (($_clear (resetCandidateScoreCache))
          ($ctx (scoreTestContext))
          ($seed (mkTree (mkNode c_exp) ((mkTree (mkNode c_log) ((regressionFeatureTree))))))
-         ($rep (representation $seed 1 2 2))
+         ($rep (testContinRep $seed 1 2 2))
          ($first (mkSInstSet ((mkSInst (mkPair (mkInst ()) (worstCscore))))))
          ($next (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (worstCscore))))))
          (($scored $count) (transformIncremental $first $rep regression $ctx))

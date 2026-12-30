@@ -18,8 +18,8 @@
    (let (mkTree (mkNode $op) $args) $tree
      (if (foldl-atom $args True $ok $arg (if $ok (isContinConstant $arg) False))
          (case (continEval $tree ())
-           (((mkCEvalOk $value) (continLeafTree $value))
-            ((mkCEvalError $reason) (foldOverflow $tree $args))))
+           (((mkCEvalError $reason) (foldOverflow $tree $args))
+            ($value (continLeafTree $value))))
          $tree)))
 
 ;; Recover the signed result hidden by the evaluator's error tag (eval.cc:179–267).
@@ -52,6 +52,6 @@
 (= (evalClosedConstants $tree)
    (if (isClosedArithmetic $tree)
        (case (continEval $tree ())
-         (((mkCEvalOk $value) (continLeafTree $value))
-          ($failed $tree)))
+         (((mkCEvalError $reason) $tree)
+          ($value (continLeafTree $value))))
        $tree))

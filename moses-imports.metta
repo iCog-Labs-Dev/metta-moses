@@ -103,11 +103,9 @@
 !(import! &self representation/add-logical-knobs)
 !(import! &self representation/build-logical)
 !(import! &self representation/build-action)
-!(import! &self representation/contin-spec)
 !(import! &self representation/contin-stepper)
 !(import! &self representation/build-contin)
 !(import! &self representation/build-knobs)
-!(import! &self representation/field-schema)
 !(import! &self representation/instance)
 !(import! &self representation/candidate)
 

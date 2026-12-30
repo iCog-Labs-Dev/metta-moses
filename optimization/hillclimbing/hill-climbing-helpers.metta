@@ -251,10 +251,10 @@
        ;; A standalone reconstruction needs only the feature labels. Leave cell checks to scoring.
        (case $table
          (((mkContinData (mkITable $columns $labels) $targets $rows)
-           (finalizeContinCandidate (getRepTree $rep) $inst $labels))
+           (finalizeContinCandidate $rep $inst $labels))
           ((mkITable $columns $labels)
            (if (and (isExpression $labels) (!= $labels ()))
-               (finalizeContinCandidate (getRepTree $rep) $inst (List.takeN (- (size-atom $labels) 1) $labels))
+               (finalizeContinCandidate $rep $inst (List.takeN (- (size-atom $labels) 1) $labels))
                (mkCEvalError "InvalidTable")))
           ((mkCEvalError $reason) $table)
           ($bad (mkCEvalError "InvalidTable")))))

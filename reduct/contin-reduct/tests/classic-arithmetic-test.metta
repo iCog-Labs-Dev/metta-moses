@@ -1,5 +1,6 @@
 !(import! &self ../../../deme/demeSpaceName.py)
 !(import! &self ../../../moses-imports)
+!(import! &self ../../../representation/tests/contin-test-helpers)
 
 ;; Quote input and expected expressions so live operator heads stay inert.
 ;; Expected forms follow the basic pass sequence in C++ contin_reduction.cc.
@@ -393,18 +394,18 @@
 ;; $x -- Input value for the reconstructed x/0 tree.
 ;; Returns: The tagged result from the finalized tree.
 (= (finalDivision $x)
-   (let $rep (representation (arithmeticTestTree (quote (c_div x 0))) 1 2 2)
+   (let $rep (testContinRep (arithmeticTestTree (quote (c_div x 0))) 1 2 2)
      (continEval (finalizeContinCandidate $rep (mkInst (0 0)) (x)) ((x $x)))))
-!(assertEqual (finalDivision 0) (mkCEvalOk 0.0))
+!(assertEqual (finalDivision 0) 0.0)
 !(assertEqual (finalDivision 2) (mkCEvalError "DivisionByZero"))
-!(assertEqual (finalizeContinCandidate (representation (continLeafTree 1) 1 2 2) (mkInst (0 9)) ())
+!(assertEqual (finalizeContinCandidate (testContinRep (continLeafTree 1) 1 2 2) (mkInst (0 9)) ())
               (mkCEvalError "InvalidInstance"))
 
 ;; Ordered reduction retains an invalid operand before a zero and skips it after a zero.
 !(assertEqual (continEval (reduceContinTree (arithmeticTestTree (quote (c_mul (c_log -1) x 0)))) ((x 1)))
               (mkCEvalError "LogNonPositive"))
 !(assertEqual (continEval (reduceContinTree (arithmeticTestTree (quote (c_mul 0 (c_log -1))))) ())
-              (mkCEvalOk 0.0))
+              0.0)
 !(assertEqual (continEval (reduceContinTree (arithmeticTestTree (quote (c_mul (c_mul) 0)))) ())
               (mkCEvalError "ArityMismatch"))
 
@@ -413,8 +414,8 @@
 ;; $xs -- Values for the first feature in the two reference rows.
 ;; Returns: The merged exemplars with their composite and behavioral scores.
 (= (scoreArithmeticCandidate $expr $xs)
-   (let* (($rep (representation (arithmeticTestTree $expr) 1 2 2))
-          ($inst (schemaDefaultInstance (continFieldSchema $rep)))
+   (let* (($rep (testContinRep (arithmeticTestTree $expr) 1 2 2))
+          ($inst (let (mkRep (mkKbMap $map) $tree) $rep (mkInst (createInitialInstance $map))))
           ($batch (mkSInstSet ((mkSInst (mkPair $inst (worstCscore))))))
           ($context (mkContinCtx (mkITable ($xs (3 4) (1 2) (3 3)) (x z y target)) squared_error 0.5))
           ($_resetColumns (resetContinSubtreeCache))
@@ -463,7 +464,7 @@
 (= (mergeRegressionDeme $xs $targets $coefficient)
    (let* (($_clear (resetCandidateScoreCache))
           ($tree (arithmeticTestTree (quote (c_add (c_mul (c_add (c_mul x 1) 0 (c_mul 0 x)) 1) 0))))
-          ($rep (representation $tree 1 2 5))
+          ($rep (testContinRep $tree 1 2 5))
           ($context (mkContinCtx (mkITable ($xs $targets) (x target)) squared_error $coefficient))
           ($_resetColumns (resetContinSubtreeCache))
           ($id (mkDemeId (numStr 1)))
@@ -567,8 +568,8 @@
 ;; The ordered pass and the representation both convert numeric leaves to floats.
 !(assertEqual (reduceContinTree (arithmeticTestTree (quote (c_div x 2))))
               (arithmeticTestTree (quote (c_div x 2.0))))
-!(assertEqual (let* (($rep (representation (arithmeticTestTree (quote (c_div x 2))) 1 2 2))
-                     ($inst (schemaDefaultInstance (continFieldSchema $rep))))
+!(assertEqual (let* (($rep (testContinRep (arithmeticTestTree (quote (c_div x 2))) 1 2 2))
+                     ($inst (let (mkRep (mkKbMap $map) $tree) $rep (mkInst (createInitialInstance $map)))))
                 (finalizeContinCandidate $rep $inst (x)))
               (arithmeticTestTree (quote (c_div x 2.0))))
 

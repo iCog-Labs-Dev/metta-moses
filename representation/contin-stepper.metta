@@ -2,7 +2,7 @@
 ;; $instance -- Full instance of raw settings.
 ;; $spec -- Continuous search parameters.
 ;; $start -- First raw index of the knob.
-;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+;; Returns: A decoded number or mkCEvalError.
 (= (getContin $instance $spec $start)
    (case $instance
      (((mkInst $values)
@@ -16,24 +16,11 @@
 ;; Decode a standalone slice with no extra settings.
 ;; $spec -- Continuous search parameters.
 ;; $trits -- All settings for one knob.
-;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+;; Returns: A decoded number or mkCEvalError.
 (= (getContin $spec $trits)
    (if (isContinSpecValid $spec)
        (continStepper $spec $trits)
        (mkCEvalError "InvalidContinSpec")))
-
-;; Require finite parameters, a positive step and expansion, and a positive integer depth.
-;; Check numeric types before comparisons because and evaluates both arguments.
-;; $spec -- Continuous search parameters.
-;; Returns: True if all search parameters are valid.
-(= (isContinSpecValid $spec)
-   (case $spec
-     (
-      ((mkContinSpec $mean $step $exp $depth)
-       (if (and (isFiniteNumber $mean) (and (isFiniteNumber $step) (isFiniteNumber $exp)))
-           (and (and (> $step 0) (> $exp 0)) (if (isFiniteInteger $depth) (> $depth 0) False))
-           False))
-      ($bad False))))
 
 ;; Check all trits, including those after Stop.
 ;; $trits -- Trits in slice order.
@@ -44,7 +31,7 @@
 ;; Check the whole slice, including trits after Stop, then start at the mean.
 ;; $spec -- Continuous search parameters validated by the caller.
 ;; $trits -- Raw settings for one knob.
-;; Returns: A decoded mkCEvalOk number or mkCEvalError.
+;; Returns: A decoded number or mkCEvalError.
 (= (continStepper $spec $trits)
    (if (== (List.checkedLength $trits) (getContinDepth $spec))
        (if (areContinTritsValid $trits)

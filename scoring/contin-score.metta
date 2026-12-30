@@ -94,7 +94,7 @@
    (case ($predictions $targets)
      (((() ()) ($total (mkBScore (reverse $scoresRev))))
       (((cons (mkCEvalError $reason) $more) $remaining) (mkCEvalError $reason))
-      (((cons (mkCEvalOk $prediction) $more) (cons $target $rest))
+      (((cons $prediction $more) (cons $target $rest))
        (let $score (regressionRowScore $loss $prediction $target)
          (scoreRegressionRows $more $rest $loss
                               (py-call (operator.add $total $score)) (cons $score $scoresRev))))
