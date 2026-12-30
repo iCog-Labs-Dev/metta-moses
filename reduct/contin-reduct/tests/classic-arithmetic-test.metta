@@ -338,7 +338,7 @@
 
 ;; Distribute one factor and reduce both quotients before comparing tree sizes.
 !(assertEqual (let $rules (continReductionRules (x y z w u v) reduceInvertConstant ())
-                (reduceDistribute $rules (arithmeticTestTree (quote (c_mul x x (c_add (c_div y x) (c_div z x)))))))
+                (reduceDistribute iterWithoutFactorizeDistribute $rules (arithmeticTestTree (quote (c_mul x x (c_add (c_div y x) (c_div z x)))))))
               (arithmeticTestTree (quote (c_mul (c_add y z) x))))
 
 ;; Check the full effort-2 reduction after the individual rules.

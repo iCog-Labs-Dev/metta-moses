@@ -111,3 +111,45 @@
                 ($ones (- (List.length $rest) (List.length $others))))
            (List.concat (List.takeN $first $others)
              (cons (continLeafTree (py-call (builtins.float $ones))) (List.drop $first $others)))))))
+
+;; Try distributing the non-sum factors over the first sum in the product.
+;; Reference: classic contin_rules.cc, reduce_distribute.
+;; $simplify -- Run the basic passes without distributing again.
+;; $tree -- Product before distribution.
+;; $operands -- Its ordered factors.
+;; $rules -- The same reduction settings as the outer pass.
+;; Returns: The first accepted product or the original tree.
+;; Example -- (c_mul -1 (c_add (c_mul -1 x) 2)) -> (c_add -2.0 x)
+(= (reduceDistribute $simplify $rules $tree)
+   (case $tree
+     (((mkTree (mkNode c_mul) $operands)
+       (let $sums (filter-atom $operands $operand (isArithmeticSum $operand))
+         (if (== $sums ()) $tree
+             (let* (($sum (car-atom $sums))
+                    ($factors (filter-atom $operands $operand (not (isArithmeticSum $operand)))))
+               (tryArithmeticDistribution $simplify $tree $operands $sum $factors $rules (treeNodeCount $tree))))))
+      ($other $tree))))
+
+;; Recognize a sum node.
+;;   $tree: Candidate factor.
+(= (isArithmeticSum (mkTree (mkNode $op) $children)) (== $op c_add))
+
+;; Accept the first distributed trial whose basic reduction fits the original size.
+;; $tree -- Original product.
+;; $operands -- All of its factors.
+;; $terms -- Addends of the first sum.
+;; $factors -- Remaining factors to try.
+;; $rules -- The same reduction settings as the outer pass.
+;; $size -- Node count of the original product.
+;; Returns: The first trial within the size limit or the original tree.
+(= (tryArithmeticDistribution $simplify $tree $operands (mkTree (mkNode c_add) $terms) $factors $rules $size)
+   (case $factors
+     ((() $tree)
+      ((cons $factor $rest)
+       (let* (($sum (mkTree (mkNode c_add) $terms))
+              ($expanded (mkTree (mkNode c_add) (map-atom $terms $term
+                           (mkTree (mkNode c_mul) (List.concat (arithmeticFactors $term) ($factor))))))
+              ($replaced (List.replaceAt $operands (List.index $operands $sum) $expanded))
+              ($trial ($simplify (mkTree (mkNode c_mul) (subtraction-atom $replaced ($factor))) $rules)))
+         (if (<= (treeNodeCount $trial) $size) $trial
+             (tryArithmeticDistribution $simplify $tree $operands $sum $rest $rules $size)))))))
