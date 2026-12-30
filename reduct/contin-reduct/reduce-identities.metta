@@ -15,8 +15,7 @@
      (filter-atom $children $child (not (isLeafValue $child $identity)))))
 
 ;; Collapse a unary sum or product (contin_rules.cc:703).
-;; $tree -- Original arithmetic node.
-;; $children -- Operands of the node.
+;; $tree -- Subtree to check for a sum or product with one operand.
 ;; Returns: The only child or the unchanged node.
 ;; Example -- (c_mul x) -> x
 (= (reducePlusTimesOneChild $tree)
@@ -28,7 +27,7 @@
       ($other $tree))))
 
 ;; Remove additive zeros. Classic assigns FP_NAN as numeric 0 (contin_rules.cc:37–60).
-;; $children -- Addends in expression order.
+;; $tree -- Subtree to check for a sum with zero or nonfinite addends.
 ;; Returns: Zero for a nonfinite addend or empty sum, otherwise the remaining sum.
 ;; Example -- (c_add x 0 y) -> (c_add x y)
 (= (reducePlusZero $tree)
@@ -41,7 +40,7 @@
       ($other $tree))))
 
 ;; Stop at the first zero or nonfinite factor (contin_rules.cc:64–89).
-;; $children -- Factors in expression order.
+;; $tree -- Subtree to check for a product with zero, unit or nonfinite factors.
 ;; Returns: The classic replacement leaf, the identity or the remaining product.
 ;; Example -- (c_mul x 1 0 y) -> 0.0
 (= (reduceTimesOneZero $tree)

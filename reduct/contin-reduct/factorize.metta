@@ -1,6 +1,6 @@
 ;; Extract one factor shared by numerators, including ordinary product terms (contin_rules.cc:301–455).
-;; $terms -- Addends in traversal order.
 ;; $labels -- Input labels in classic argument order.
+;; $tree -- Subtree to check for a sum with common numerator factors.
 ;; Returns: The sum with each original divisor attached to its remaining numerator.
 ;; Example -- (c_add (c_div x y) (c_div x z)) -> (c_add (c_mul x (c_add (c_div 1 y) (c_div 1 z))))
 (= (reduceFactorize $labels $tree)
@@ -11,8 +11,8 @@
       ($other $tree))))
 
 ;; Extract a shared divisor from a sum (contin_rules.cc:97–274).
-;; $terms -- Addends, including any quotients.
 ;; $labels -- Input labels in classic argument order.
+;; $tree -- Subtree to check for a sum with common denominator factors.
 ;; Returns: The sum with the selected denominator factored out of matching quotients.
 ;; Example -- (c_add (c_div x z) (c_div y z)) -> (c_add (c_div (c_add x y) z))
 (= (reduceFactorizeFraction $labels $tree)
@@ -115,9 +115,8 @@
 ;; Try distributing the non-sum factors over the first sum in the product.
 ;; Reference: classic contin_rules.cc, reduce_distribute.
 ;; $simplify -- Run the basic passes without distributing again.
-;; $tree -- Product before distribution.
-;; $operands -- Its ordered factors.
 ;; $rules -- The same reduction settings as the outer pass.
+;; $tree -- Subtree to check for a product with a sum as a factor.
 ;; Returns: The first accepted product or the original tree.
 ;; Example -- (c_mul -1 (c_add (c_mul -1 x) 2)) -> (c_add -2.0 x)
 (= (reduceDistribute $simplify $rules $tree)
@@ -135,6 +134,7 @@
 (= (isArithmeticSum (mkTree (mkNode $op) $children)) (== $op c_add))
 
 ;; Accept the first distributed trial whose basic reduction fits the original size.
+;; $simplify -- Function that reduces each trial without further distribution.
 ;; $tree -- Original product.
 ;; $operands -- All of its factors.
 ;; $terms -- Addends of the first sum.

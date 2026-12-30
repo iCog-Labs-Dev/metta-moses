@@ -1,5 +1,5 @@
 ;; Invert constant divisors with the MeTTa zero-divisor policy.
-;; $children -- Candidate numerator and denominator.
+;; $tree -- Subtree to check for a quotient with a constant divisor.
 ;; Returns: The rewritten quotient, infinity for a zero divisor, or the original division.
 ;; Example -- (c_div x 4) -> (c_mul x 0.25)
 (= (reduceInvertConstant $tree)
@@ -12,7 +12,7 @@
       ($other $tree))))
 
 ;; Keep a symbolic dividend over zero so the evaluator can test the dividend first.
-;; $children -- Numerator and denominator after constant folding.
+;; $tree -- Subtree to check for a quotient after constant folding.
 ;; Returns: The original division for a zero divisor, otherwise the classic rewrite.
 ;; Example -- (c_div x 0) stays intact. At x = 0 the evaluator returns 0.0.
 (= (reduceScoringDivision $tree)
@@ -101,7 +101,7 @@
           ($other $original)))))
 
 ;; Cancel one copy of each distinct common factor per pass (contin_rules.cc:570–634).
-;; $args -- Numerator and denominator.
+;; $tree -- Subtree to check for a quotient with common factors.
 ;; Returns: The quotient with unit operands and one-child products left for the next pass.
 ;; Example -- (c_div (c_mul x x y) (c_mul x x z)) -> (c_div (c_mul x y) (c_mul x z))
 (= (reduceFraction $tree)
