@@ -123,3 +123,16 @@
               ($result $result)))
            (mkCEvalError "InvalidInstance")))
       ($bad (mkCEvalError "InvalidInstance")))))
+
+;; Use the scorer's feature order. Prepared tables omit the target column.
+;; Action knobs remain available after the optimizer clears the tree cache.
+(= (getCandidate $rep $id $inst $context)
+   (case $context
+     (((mkContinCtx $table $loss $coefficient)
+       (case (continInputLabels $table)
+         (((mkCEvalError $reason) (mkCEvalError $reason))
+          ($labels (cleanContinTree (getCandidate $rep $inst) $labels)))))
+      ((mkActionScoreContext $ratio $trials) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))
+      ((mkActionCtx $trials $ratio $target) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))
+      ((mkActionCtx $trials) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))
+      ($other (getCandidate $rep $id $inst)))))

@@ -107,7 +107,6 @@
 !(import! &self representation/build-contin)
 !(import! &self representation/build-knobs)
 !(import! &self representation/instance)
-!(import! &self representation/candidate)
 
 ;; Continuous candidate reduction and scoring share the column evaluator.
 !(import! &self reduct/contin-reduct/contin-helpers)
@@ -120,6 +119,7 @@
 !(import! &self reduct/contin-reduct/reduce-nonlinear)
 !(import! &self reduct/contin-reduct/classic-arithmetic)
 !(import! &self reduct/contin-reduct/contin-reduction)
+!(import! &self representation/candidate)
 !(import! &self scoring/contin-score)
 
 ;; ---- Action fitness packages ----

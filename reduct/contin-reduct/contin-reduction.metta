@@ -8,13 +8,9 @@
          (rewriteArithmeticUp $tree (quote (orderedArithmetic $div))))
        (mkCEvalError "InvalidMaterializedTree")))
 
-;; Decode and reduce the same candidate for scoring, caching and merging (representation.cc:330-337).
-;; $source -- A supplied representation or the annotated tree from a built deme.
-;; $instance -- Raw knob settings.
-;; $labels -- Feature labels in table order, excluding the target.
-;; Returns: The reduced scoring tree or the first decoding or reduction error.
-;; Example -- After decoding, (c_div x 2) -> (c_mul 0.5 x).
-(= (finalizeContinCandidate $source $instance $labels)
-   (case (getCandidate $source $instance)
-     (((mkCEvalError $reason) (mkCEvalError $reason))
-      ($tree (continReduce $tree $labels reduceScoringDivision)))))
+;; Keep a symbolic numerator over zero until evaluation can check its value.
+;; Use this same reduced tree for the score, the cache key and the merge.
+(= (cleanContinTree $tree $labels)
+   (case $tree
+     (((mkCEvalError $reason) $tree)
+      ($candidate (continReduce $candidate $labels reduceScoringDivision)))))

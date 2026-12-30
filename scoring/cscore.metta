@@ -34,6 +34,13 @@
 ;; (: getCscore (-> (ITable $a) (Tree $a) Number $space Cscore))
 (= (getCscore (mkITable $rows $labels) $tree $complexityRatio $scoreSpace)
    (getCscore $tree $complexityRatio (scoreTree (mkITable $rows $labels) $tree $scoreSpace)))
+
+;; Continuous scoring uses the coefficient in the context and its own subtree cache.
+(= (getCscore (mkContinCtx $table $loss $coefficient) $tree $ratio $scoreSpace)
+   (case (eval (continScoreTree $tree $table $loss $coefficient))
+     (((mkCEvalError $reason) (worstCscore))
+      ($score $score))))
+
 ;; getComplexityCoef -- calculates the complexity coefficient of a tree   
 ;; takes complexity ratio as input and returns complexity coefficient
 ;; complexity ratio, unless set by the user, has 3.5 for a default value

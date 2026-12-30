@@ -198,12 +198,12 @@
 !(resetContinSubtreeCache)
 ;; The optimizer keeps infinite scores. Evaluation errors still receive the worst score.
 !(assertEqual
-  (scoreMaterializedTree (regressionFeatureTree)
+  (getCscore (regressionFeatureTree)
     (mkContinCtx (mkITable ((1e20 2) (0 3)) (feature_name target)) squared_error 0.5))
   (mkCscore (py-call (float -inf)) 1 0.5 0.0 (py-call (float -inf))))
 !(resetContinSubtreeCache)
 !(assertEqual
-  (scoreMaterializedTree (mkTree (mkNode c_exp) ((regressionFeatureTree)))
+  (getCscore (mkTree (mkNode c_exp) ((regressionFeatureTree)))
     (mkContinCtx (mkITable ((1000) (0)) (feature_name target)) squared_error 0.0))
   (worstCscore))
 
@@ -214,13 +214,13 @@
 ;; Use the same target and loss as the fixture at the top of this file.
 (= (scoreTestContext) (mkContinCtx (regressionCSV "target") squared_error 0.5))
 ;; Classic behave_cscore.cc:63-85 assigns the worst score to failed candidates.
-!(assertEqual (scoreMaterializedTree
+!(assertEqual (getCscore
                 (mkTree (mkNode c_div) ((regressionConstant 1) (regressionConstant 0)))
                 (scoreTestContext))
               (worstCscore))
-!(assertEqual (scoreMaterializedTree (mkCEvalError "InvalidInstance") (scoreTestContext))
+!(assertEqual (getCscore (mkCEvalError "InvalidInstance") (scoreTestContext))
               (worstCscore))
-!(assertEqual (materializeCandidateForContext (scoreTestRep) regression (mkInst (0 0)) (scoreTestContext))
+!(assertEqual (getCandidate (scoreTestRep) regression (mkInst (0 0)) (scoreTestContext))
               (regressionFeatureTree))
 !(assertEqual (transform (mkSInstSet ((mkSInst (mkPair (mkInst (0 0)) (worstCscore)))))
                          (scoreTestRep) regression (scoreTestContext) 0.0)
@@ -268,10 +268,10 @@
    (1 (mkExemplar (regressionFeatureTree) (mkDemeId (numStr 1)) (mkCscore -5.0 1 0.5 0.0 -5.5) (mkBScore (-1.0 -4.0)))))
 
 ;; The last label always identifies the target, including tables with no features.
-!(assertEqual (materializeCandidateForContext (testContinRep (regressionConstant 3) 1 2 2)
+!(assertEqual (getCandidate (testContinRep (regressionConstant 3) 1 2 2)
                 regression (mkInst (0 0)) (mkContinCtx (mkITable ((3 3)) (target)) squared_error 0.0))
               (regressionConstant 3.0))
-!(assertEqual (materializeCandidateForContext (scoreTestRep) regression (mkInst (0 0))
+!(assertEqual (getCandidate (scoreTestRep) regression (mkInst (0 0))
                 (mkContinCtx (malformedRegressionCSV) squared_error 0.0))
               (malformedRegressionCSV))
 

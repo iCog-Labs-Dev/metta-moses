@@ -395,10 +395,10 @@
 ;; Returns: The tagged result from the finalized tree.
 (= (finalDivision $x)
    (let $rep (testContinRep (arithmeticTestTree (quote (c_div x 0))) 1 2 2)
-     (continEval (finalizeContinCandidate $rep (mkInst (0 0)) (x)) ((x $x)))))
+     (continEval (getCandidate $rep regression (mkInst (0 0)) (mkContinCtx (mkContinData (mkITable () (x)) () 0) squared_error 0)) ((x $x)))))
 !(assertEqual (finalDivision 0) 0.0)
 !(assertEqual (finalDivision 2) (mkCEvalError "DivisionByZero"))
-!(assertEqual (finalizeContinCandidate (testContinRep (continLeafTree 1) 1 2 2) (mkInst (0 9)) ())
+!(assertEqual (getCandidate (testContinRep (continLeafTree 1) 1 2 2) regression (mkInst (0 9)) (mkContinCtx (mkContinData (mkITable () ()) () 0) squared_error 0))
               (mkCEvalError "InvalidInstance"))
 
 ;; Ordered reduction retains an invalid operand before a zero and skips it after a zero.
@@ -570,7 +570,7 @@
               (arithmeticTestTree (quote (c_div x 2.0))))
 !(assertEqual (let* (($rep (testContinRep (arithmeticTestTree (quote (c_div x 2))) 1 2 2))
                      ($inst (let (mkRep (mkKbMap $map) $tree) $rep (mkInst (createInitialInstance $map)))))
-                (finalizeContinCandidate $rep $inst (x)))
+                (getCandidate $rep regression $inst (mkContinCtx (mkContinData (mkITable () (x)) () 0) squared_error 0)))
               (arithmeticTestTree (quote (c_div x 2.0))))
 
 ;; Classic gates reduce_exp_log on sin and log, even when exp is ignored.

@@ -21,6 +21,18 @@
 
 !(import! &self ../../utilities/tree)
 
+!(import! &self ../../reduct/action-reduct/action-vocab)
+!(import! &self ../../reduct/action-reduct/action-helpers)
+!(import! &self ../../reduct/action-reduct/action-properties)
+!(import! &self ../../reduct/action-reduct/reduce-action-if)
+!(import! &self ../../reduct/action-reduct/reduce-action-action-if)
+!(import! &self ../../reduct/action-reduct/reduce-const-action-seq)
+!(import! &self ../../reduct/action-reduct/reduce-action-not)
+!(import! &self ../../reduct/action-reduct/reduce-action-while)
+!(import! &self ../../reduct/action-reduct/reduce-seq-result)
+!(import! &self ../../reduct/action-reduct/reduce-null-vertices)
+!(import! &self ../../reduct/action-reduct/reduce-action-properties)
+!(import! &self ../../reduct/action-reduct/action-reduction)
 !(import! &self ../../scoring/action-registry)
 !(import! &self ../../scoring/action-eval)
 !(import! &self ../../scoring/action-ops)
@@ -674,3 +686,15 @@
 !(set-param genCount 1000)
 !(assertEqual (mergeDemes (&deme1 &deme2) (mkActionCtx 1) ())
                   (cons (mkExemplar (mkTree (mkNode or_seq) (cons (mkTree (mkNode tttCenter) ()) (cons (mkTree (mkNode tttSide) ()) ()))) (mkDemeId "2") (mkCscore 6.0 2 0.571 0.0 5.429) (mkBScore (cons -1.0 ()))) ()))
+
+;; Both sequences reduce to the same action under action_reduction.cc.
+;; A different penalty must not consume a second slot for the same program.
+!(assertEqual
+   (let* (($nested (actionExpressionToTree (quote (and_seq (and_seq tttWin)))))
+          ($empty (actionExpressionToTree (quote (and_seq tttWin and_seq))))
+          ($ask (mkASK (mkDiscKnob (mkMultip 3) (mkDiscSpec 0) (mkDiscSpec 0) ()) ($nested $empty)))
+          ($rep (mkRep (mkKbMap (mkDscMp ())) (mkKnob $nested $ask 0)))
+          ($first (mkSInst (mkPair (mkInst (1)) (mkCscore 1 1 0 0 1))))
+          ($second (mkSInst (mkPair (mkInst (2)) (mkCscore 1 2 1 0 0)))))
+     (removeDupInsts $rep action ($first $second) 2 (mkActionCtx 1)))
+   ((mkSInst (mkPair (mkInst (1)) (mkCscore 1 1 0 0 1)))))

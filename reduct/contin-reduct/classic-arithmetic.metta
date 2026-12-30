@@ -3,7 +3,7 @@
 ;; Reference: opencog/moses f88ccd327, contin_reduction.cc and general_rules.cc.
 ;; Keep overflow vertices during classic reduction (general_rules.cc:93–98).
 
-;; Apply classic algebraic rewrites, including cancellation. Use finalizeContinCandidate for scoring.
+;; Apply classic algebraic rewrites, including cancellation. Use cleanContinTree for scoring.
 ;; $tree -- Materialized numeric tree with declared feature labels.
 ;; $labels -- Feature labels in classic argument order.
 ;; Returns: The reduced tree or a validation error.
