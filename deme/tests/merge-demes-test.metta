@@ -698,3 +698,16 @@
           ($second (mkSInst (mkPair (mkInst (2)) (mkCscore 1 2 1 0 0)))))
      (removeDupInsts $rep action ($first $second) 2 (mkActionCtx 1)))
    ((mkSInst (mkPair (mkInst (1)) (mkCscore 1 1 0 0 1)))))
+
+;; The archive keeps the nested layout for the next expansion. A different
+;; layout of the same program must not re-enter through a later deme.
+!(assertEqual
+   (let* (($nested (actionExpressionToTree (quote (and_seq (and_seq tttWin)))))
+          ($empty (actionExpressionToTree (quote (and_seq tttWin and_seq))))
+          ($ask (mkASK (mkDiscKnob (mkMultip 2) (mkDiscSpec 0) (mkDiscSpec 0) ()) ($empty)))
+          ($rep (mkRep (mkKbMap (mkDscMp ())) (mkKnob $empty $ask 0)))
+          ($score (mkCscore 1 1 0 0 1))
+          ($inst (mkSInst (mkPair (mkInst (1)) $score)))
+          ($old (mkExemplar $nested (mkDemeId "old") $score (mkBScore (1)))))
+     (trimDemeForMerge $rep action ($inst) (mkActionCtx 1 3.5 1) ($old)))
+   ())
