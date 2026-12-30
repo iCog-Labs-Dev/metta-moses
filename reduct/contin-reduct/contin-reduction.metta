@@ -67,7 +67,7 @@
    (let* (($basic (reduceWithoutFactorizeDistribute $tree $rules))
           ($factored (factorizeContin $basic $rules))
           ($kept (if (< (treeNodeCount $factored) (treeNodeCount $basic)) $factored $basic))
-          ($distributed (rewriteArithmeticDown $kept (reduceDistribute $rules)))
+          ($distributed (rewriteArithmeticDown $kept (reduceDistribute iterWithoutFactorizeDistribute $rules)))
           ($refactored (factorizeContin $distributed $rules))
           ($result (if (< (treeNodeCount $refactored) (treeNodeCount $kept)) $refactored $kept)))
      (if (== $tree $result) $result (continReduction $result $rules))))
@@ -124,23 +124,6 @@
    (let $tree (mkTree $node (List.mapOverArg rewriteArithmeticUp $children $rule))
      ($rule $tree)))
 
-;; Apply the ordered arithmetic rules after the shared bottom-up walk.
-;; $op -- Operator or terminal value.
-;; $children -- Already reduced children.
-;; $div -- Whether to invert constant denominators.
-;; Returns: A simplified subtree with failed constant folds intact.
-;; Example -- (c_add (c_sin x) (c_sin x)) -> (c_mul 2.0 (c_sin x))
-(= (reduceOrderedNode $div (mkTree (mkNode $op) $children))
-   ;; Quote the operator names to avoid calling the live arithmetic heads.
-   (let $tree (if (List.contains $op (quote (c_add c_mul)))
-                   (if (== $children ()) (continLeafTree $op) (reduceOrderedNary $op $children))
-                   (if (and $div (== $op c_div))
-                       (case (reduceInvertConstant (mkTree (mkNode $op) $children))
-                         (((mkTree (mkNode c_mul) $factors) (reduceOrderedNary c_mul $factors))
-                          ($result $result)))
-                       (mkTree (mkNode $op) $children)))
-     (evalClosedConstants (reduceRepeatedAddends $tree))))
-
 ;; Simplify a tree locally while retaining the order of operands that can fail.
 ;; $tree -- Materialized arithmetic tree.
 ;; Returns: The simplified tree or a validation error.
@@ -157,44 +140,3 @@
    (case $tree
      (((mkCEvalError $reason) $tree)
       ($candidate (continReduce $candidate $labels reduceScoringDivision)))))
-
-;; Try distributing the non-sum factors over the first sum in the product.
-;; Reference: classic contin_rules.cc, reduce_distribute.
-;; $tree -- Product before distribution.
-;; $operands -- Its ordered factors.
-;; $rules -- The same reduction settings as the outer pass.
-;; Returns: The first accepted product or the original tree.
-;; Example -- (c_mul -1 (c_add (c_mul -1 x) 2)) -> (c_add -2.0 x)
-(= (reduceDistribute $rules $tree)
-   (case $tree
-     (((mkTree (mkNode c_mul) $operands)
-       (let $sums (filter-atom $operands $operand (isArithmeticSum $operand))
-         (if (== $sums ()) $tree
-             (let* (($sum (car-atom $sums))
-                    ($factors (filter-atom $operands $operand (not (isArithmeticSum $operand)))))
-               (tryArithmeticDistribution $tree $operands $sum $factors $rules (treeNodeCount $tree))))))
-      ($other $tree))))
-
-;; Recognize a sum node.
-;;   $tree: Candidate factor.
-(= (isArithmeticSum (mkTree (mkNode $op) $children)) (== $op c_add))
-
-;; Accept the first distributed trial whose basic reduction fits the original size.
-;; $tree -- Original product.
-;; $operands -- All of its factors.
-;; $terms -- Addends of the first sum.
-;; $factors -- Remaining factors to try.
-;; $rules -- The same reduction settings as the outer pass.
-;; $size -- Node count of the original product.
-;; Returns: The first trial within the size limit or the original tree.
-(= (tryArithmeticDistribution $tree $operands (mkTree (mkNode c_add) $terms) $factors $rules $size)
-   (case $factors
-     ((() $tree)
-      ((cons $factor $rest)
-       (let* (($sum (mkTree (mkNode c_add) $terms))
-              ($expanded (mkTree (mkNode c_add) (map-atom $terms $term
-                           (mkTree (mkNode c_mul) (List.concat (arithmeticFactors $term) ($factor))))))
-              ($replaced (List.replaceAt $operands (List.index $operands $sum) $expanded))
-              ($trial (iterWithoutFactorizeDistribute (mkTree (mkNode c_mul) (subtraction-atom $replaced ($factor))) $rules)))
-         (if (<= (treeNodeCount $trial) $size) $trial
-             (tryArithmeticDistribution $tree $operands $sum $rest $rules $size)))))))

@@ -20,3 +20,20 @@
                          (((mkCEvalError $reason) (mkTree (mkNode $op) $terms))
                           ($value (reduceOrderedNary $op (cons (continLeafTree $value) $tail)))))
                        (mkTree (mkNode $op) (orderLeafPair $op $terms)))))))))))
+
+;; Apply the ordered arithmetic rules after the shared bottom-up walk.
+;; $op -- Operator or terminal value.
+;; $children -- Already reduced children.
+;; $div -- Whether to invert constant denominators.
+;; Returns: A simplified subtree with failed constant folds intact.
+;; Example -- (c_add (c_sin x) (c_sin x)) -> (c_mul 2.0 (c_sin x))
+(= (reduceOrderedNode $div (mkTree (mkNode $op) $children))
+   ;; Quote the operator names to avoid calling the live arithmetic heads.
+   (let $tree (if (List.contains $op (quote (c_add c_mul)))
+                   (if (== $children ()) (continLeafTree $op) (reduceOrderedNary $op $children))
+                   (if (and $div (== $op c_div))
+                       (case (reduceInvertConstant (mkTree (mkNode $op) $children))
+                         (((mkTree (mkNode c_mul) $factors) (reduceOrderedNary c_mul $factors))
+                          ($result $result)))
+                       (mkTree (mkNode $op) $children)))
+     (evalClosedConstants (reduceRepeatedAddends $tree))))
