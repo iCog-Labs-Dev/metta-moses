@@ -8,11 +8,8 @@
    (case $context
       (
         ((mkOptimizerContext (mkContinCtx $table $loss $coefficient) $targetScore)
-         ;; Custom optimizers keep the original three-argument regression interface.
-         (let $scoring (mkContinCtx $table $loss $coefficient)
-           (if (== $optimize hillClimbing)
-               ($optimize $demeSpace $scoring $inst (mkParams continScoreTree $targetScore))
-               ($optimize $demeSpace $scoring $inst))))
+         ($optimize $demeSpace (mkContinCtx $table $loss $coefficient) $inst
+                    (mkParams continScoreTree $targetScore)))
         ((mkOptimizerContext (mkActionCtx $nTrials $complexityRatio $actionTarget) $targetScore)
          ($optimize $demeSpace $targetScore $inst (mkParams applyActionBasedScore ($nTrials $complexityRatio))))
         ($other ($optimize $demeSpace $context $inst))

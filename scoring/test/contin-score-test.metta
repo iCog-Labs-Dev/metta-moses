@@ -249,6 +249,10 @@
     regression (scoreTestContext))
   ((mkExemplar (regressionFeatureTree) regression (mkCscore -5.0 1 0.5 0.0 -5.5) (mkBScore (-1.0 -4.0)))))
 
+;; Check the optimizer parameters and reuse the three-argument scoring probe.
+(= (scoreInitialProbe $deme $context $initial (mkParams continScoreTree $target))
+   (scoreInitialProbe $deme $context $initial))
+
 ;; Score only the default instance through the production incremental dispatcher.
 ;; $deme -- Test deme prepared by shared expansion.
 ;; $context -- Continuous scoring context.
