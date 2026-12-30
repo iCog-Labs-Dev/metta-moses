@@ -16,13 +16,12 @@
           ($tree (getExemplarTree $exemplar))
           ($demeIds (createDemeIds $nExpansion $nDeme))
          )
+     ;; A label can represent either domain. Use the scoring context to choose the knob builder.
      (case $context
-       (((mkContinCtx $table $loss $coefficient)
-         (case (createRepresentation $nDeme $tree (prepareContinTable $table))
-           (((mkCEvalError $reason) ())
-            ($reps (createDemeSpaces $demeIds $reps)))))
-        ((mkActionCtx $nTrials $cpxRatio $targetScore) (createDeme $nDeme $demeIds $tree (param actions) (param perceptions)))
-        (($prune $fsAlgo $truthTableBScore $itable) (createDeme $nDeme $demeIds $tree $itable $fsAlgo $prune () (param fsScorerType)))))))
+       (((mkActionCtx $nTrials $cpxRatio $targetScore) (createDeme $nDeme $demeIds $tree (param actions) (param perceptions)))
+        ((mkContinCtx $table $loss $coefficient)
+         (createDeme contin $nDeme $demeIds $tree (prepareContinTable $table) None False () None))
+        (($prune $fsAlgo $truthTableBScore $itable) (createDeme boolean $nDeme $demeIds $tree $itable $fsAlgo $prune () (param fsScorerType)))))))
 
 (= (createSelectedDemes $exemplar $nExpansion $nDeme (mkActionCtx $nTrials $cpxRatio))
    (createSelectedDemes $exemplar $nExpansion $nDeme
@@ -66,7 +65,7 @@
 ;; $entries -- Knob map in instance order, with one specification per knob.
 ;; Returns: The all-Stop settings for the original numeric constants.
 (= (createInitialInstance (mkContinMp $entries))
-   (let $width (foldl-atom $entries 0 $total ($spec $owner) (+ $total (getContinDepth $spec)))
+   (let $width (getContinWidth (mkContinMp $entries))
      (List.generate $width 0)))
 
 ;; Read the default setting of each discrete knob.

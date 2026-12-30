@@ -50,11 +50,6 @@
 ;; Returns: A wrapped Boolean expression.
 (= (preOrderExp $tree) (preOrderExp $tree booleanLeaf))
 
-;; Keep the Boolean entry point for callers that convert a list of subtrees.
-;; $children -- Child trees in evaluation order.
-;; Returns: The retained Boolean child expressions.
-(= (childrenExp $children) (childrenExp $children booleanLeaf))
-
 ;; Find the column at the position of a label.
 ;; $columns -- Input values grouped by column.
 ;; $labels -- Column labels in table order.
@@ -112,7 +107,6 @@
 ;; Operators choose eager evaluation or an ordered fold with a continuation predicate.
 (: EvalPolicy Type)
 (: mkEager EvalPolicy)
-(: mkFold (-> Atom Atom EvalPolicy))
 (: mkFoldFirst (-> Atom EvalPolicy))
 (: mkConstant (-> Atom EvalPolicy))
 
@@ -143,7 +137,7 @@
                      $values)
                    (car-atom $hit)))))))
 
-;; Apply the chosen evaluation order. A fold can start with a constant or its first operand.
+;; Start each ordered fold with its first operand after the arity check.
 ;; $op -- Operator to dispatch through combineNode.
 ;; $children -- Ordered operand expressions.
 ;; $context -- Table, rows, cache and column evaluator.
@@ -157,8 +151,6 @@
          (let $columns (map-atom $children $child (evalSubtree $child $context))
            (combineNode $op $columns $n)))
         ((mkConstant $value) (List.repeat $n $value))
-        ((mkFold $initial $continue)
-          (evalFold $op $children $context (List.repeat $n $initial) $continue))
         ((mkFoldFirst $continue)
           (let (cons $first $rest) $children
             (evalFold $op $rest $context (evalSubtree $first $context) $continue)))))))

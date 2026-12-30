@@ -45,8 +45,8 @@
               ($columns (cons $first $rest))
               ($shape (and (> $rows 0) (== (List.checkedLength $labels) (+ $inputs 1))))
               ($valid (if $shape
-                          (foldl-atom $columns (areContinLabelsValid $labels ()) $ok $column
-                            (if $ok (isFiniteNumericColumn $column $rows) False))
+                          (and (areContinLabelsValid $labels ())
+                               (all (map-atom $columns $column (isFiniteNumericColumn $column $rows))))
                           False)))
          (if $valid
              (mkContinData (mkITable (List.takeN $inputs $columns) (List.takeN $inputs $labels))
@@ -78,7 +78,7 @@
 ;; Returns: True when every row contains a finite number.
 (= (isFiniteNumericColumn $column $rowCount)
    (if (== (List.checkedLength $column) $rowCount)
-       (foldl-atom $column True $valid $value (if $valid (isFiniteNumber $value) False))
+       (all (List.map isFiniteNumber $column))
        False))
 
 ;; Accumulate binary32 row contributions in double precision (scoring_base.cc:135-140).
@@ -94,7 +94,7 @@
    (case ($predictions $targets)
      (((() ()) ($total (mkBScore (reverse $scoresRev))))
       (((cons (mkCEvalError $reason) $more) $remaining) (mkCEvalError $reason))
-      (((cons (mkCEvalOk $prediction) $more) (cons $target $rest))
+      (((cons $prediction $more) (cons $target $rest))
        (let $score (regressionRowScore $loss $prediction $target)
          (scoreRegressionRows $more $rest $loss
                               (py-call (operator.add $total $score)) (cons $score $scoresRev))))

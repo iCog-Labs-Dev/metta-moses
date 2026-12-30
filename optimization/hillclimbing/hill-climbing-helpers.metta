@@ -215,7 +215,7 @@
    (foldl-atom $scoredInstances () $bestRaw $scoredInst
      (let* (((mkSInst (mkPair $inst $score)) $scoredInst)
             ($raw (getScore $score)))
-       (if (== $bestRaw ()) $raw (max $bestRaw $raw)))))
+       (if (== $bestRaw ()) $raw (if (betterScore $raw 0 $bestRaw 0) $raw $bestRaw)))))
 
 ;; Project the raw-best score directly from a deme's attached scored rows.
 (= (bestRawDeme $demeSpace)
@@ -239,55 +239,23 @@
        (mkContinCtx (prepareContinTable (mkITable $columns $labels)) $loss $coefficient))
       ($other $context))))
 
-;; Decode each candidate with the feature order used by its scorer.
-;; $rep -- Representation for the current deme.
-;; $id -- Deme identifier for discrete candidates.
-;; $inst -- Raw knob settings.
-;; $context -- Scoring context with raw or prepared regression data.
-;; Returns: The candidate for both the score cache and the scorer, or a tagged error.
-(= (materializeCandidateForContext $rep $id $inst $context)
-   (case $context
-     (((mkContinCtx $table $loss $coefficient)
-       ;; A standalone reconstruction needs only the feature labels. Leave cell checks to scoring.
-       (case $table
-         (((mkContinData (mkITable $columns $labels) $targets $rows)
-           (finalizeContinCandidate (getRepTree $rep) $inst $labels))
-          ((mkITable $columns $labels)
-           (if (and (isExpression $labels) (!= $labels ()))
-               (finalizeContinCandidate (getRepTree $rep) $inst (List.takeN (- (size-atom $labels) 1) $labels))
-               (mkCEvalError "InvalidTable")))
-          ((mkCEvalError $reason) $table)
-          ($bad (mkCEvalError "InvalidTable")))))
-      ;; Action knobs live in the representation even after treeSpace has been cleared.
-      ((mkActionScoreContext $ratio $trials) (getCandidateHelper $inst (getRepTree $rep)))
-      ((mkActionCtx $trials $ratio $target) (getCandidateHelper $inst (getRepTree $rep)))
-      ($other (getCandidate $rep $id $inst)))))
-
 ;; Score a materialized program without reconstructing it through the
 ;; representation-specific scorer.
-(= (scoreMaterializedTree $tree
+(= (getCscore $tree
                           ((mkITable $rows $labels) $complexityRatio))
    (getCscore (mkITable $rows $labels) $tree
               $complexityRatio &bscoreCache))
 ;; The action arm receives a tagged packed payload from the optimizer. A
 ;; numeric-headed tuple is interpreted as a partial application by PeTTa.
-(= (scoreMaterializedTree $tree (mkActionScoreContext $complexityRatio $nTrials))
+(= (getCscore $tree (mkActionScoreContext $complexityRatio $nTrials))
    (getActionCscore $tree (mkActionCtx $nTrials)
                     $complexityRatio &actionScoreCache))
-(= (scoreMaterializedTree $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
+(= (getCscore $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
    (getActionCscore $tree (mkActionCtx $nTrials)
                     $complexityRatio &actionScoreCache))
 
-;; Score a finalized continuous tree in the same context used by the candidate cache.
-;; $tree -- Reduced candidate or a tagged construction error.
-;; $table -- Raw or prepared regression data.
-;; $loss -- Regression loss.
-;; $coefficient -- Complexity cost per unit.
-;; Returns: A composite score or worstCscore.
-(= (scoreMaterializedTree $tree (mkContinCtx $table $loss $coefficient))
-   (case (continScoreTree $tree $table $loss $coefficient)
-     (((mkCEvalError $reason) (worstCscore))
-      ($score $score))))
+(= (getCscore $tree (mkContinCtx $table $loss $coefficient))
+   (getCscore (mkContinCtx $table $loss $coefficient) $tree $coefficient &bscoreCache))
 
 ;; New rows are marked explicitly with worstCscore. Structural comparison
 ;; states that invariant directly and cannot misclassify a legitimate, very
@@ -305,7 +273,7 @@
             $cache
             (let* (
                    ($tree
-                     (materializeCandidateForContext
+                     (getCandidate
                        $rep $id $inst $context))
                    ($_global
                      (cacheCandidateScore $context $tree $score))
@@ -326,7 +294,7 @@
    (if (scoreNeedsEvaluation $score)
        (let* (
               ($tree
-                (materializeCandidateForContext
+                (getCandidate
                   $rep $id $inst $context))
               ($batchScore
                 (cachedScoreForTree $tree $treeScoreCache))
@@ -336,7 +304,7 @@
                     $batchScore))
               (($resolvedScore $didEvaluate $updatedCache)
                 (if (== $runScore ())
-                    (let* (($newScore (scoreMaterializedTree $tree $context))
+                    (let* (($newScore (getCscore $tree $context))
                            ($_cached
                              (cacheCandidateScore $context $tree $newScore)))
                       ($newScore

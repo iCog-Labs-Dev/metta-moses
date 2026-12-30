@@ -6,12 +6,12 @@ Both can produce the same canonical tree and still interpret a given instance di
 ## How the two layouts work
 
 [Canonicalization](contin-canonize.metta) expands the exemplar before [buildContin](build-contin.metta) visits each numeric leaf from left to right.
-Each knob owns a tree path and a consecutive group of trits. A trit selects Stop, Left or Right.
+Each knob stores the start index of a consecutive group of trits. A trit selects Stop, Left or Right.
 Each group occupies the full knob depth, even when the first trit is Stop.
 
 MeTTa keeps that order in the annotated tree and the compact knob map.
 [Candidate reconstruction](candidate.metta) consumes the groups in sequence.
-The [field schema](field-schema.metta) expands the map on demand. The builder stores no separate field set.
+Each map entry pairs a specification with its knob. The knob depth gives the width of its group.
 
 Classic visits leaves in the same order, then inserts the knobs into a multimap.
 It sorts by descending depth, expansion, step size and mean, in that priority order.

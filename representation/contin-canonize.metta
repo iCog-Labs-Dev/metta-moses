@@ -10,8 +10,7 @@
        (if (isExpression $children)
            (case (continPolicy $op $children)
              (((mkConstant $error) False)
-              ($policy (foldl-atom $children True $valid $child
-                         (if $valid (isContinExemplar $child $labels) False)))))
+              ($policy (all (map-atom $children $child (isContinExemplar $child $labels))))))
            False))
       ($bad False))))
 

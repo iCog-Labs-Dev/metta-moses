@@ -34,6 +34,13 @@
 ;; (: getCscore (-> (ITable $a) (Tree $a) Number $space Cscore))
 (= (getCscore (mkITable $rows $labels) $tree $complexityRatio $scoreSpace)
    (getCscore $tree $complexityRatio (scoreTree (mkITable $rows $labels) $tree $scoreSpace)))
+
+;; Continuous scoring uses the coefficient in the context and its own subtree cache.
+(= (getCscore (mkContinCtx $table $loss $coefficient) $tree $ratio $scoreSpace)
+   (case (eval (continScoreTree $tree $table $loss $coefficient))
+     (((mkCEvalError $reason) (worstCscore))
+      ($score $score))))
+
 ;; getComplexityCoef -- calculates the complexity coefficient of a tree   
 ;; takes complexity ratio as input and returns complexity coefficient
 ;; complexity ratio, unless set by the user, has 3.5 for a default value
@@ -115,16 +122,11 @@
 (= (cScoreExpr< (($scor $cpxy $complexityPenalty $uniformityPenalty $penalizedScore)) 
                     (($scor2 $cpxy2 $complexityPenalty2 $uniformityPenalty2 $penalizedScore2)))
     
-        (if (isnan-math $penalizedScore)
-            (not (isnan-math $penalizedScore2))
-            (or (< $penalizedScore $penalizedScore2) (and (== $penalizedScore $penalizedScore2) (> $cpxy $cpxy2)))))
-            
-;; (: cScore>= (-> Cscore Cscore Bool)) 
+   (betterScore $penalizedScore2 $cpxy2 $penalizedScore $cpxy))
+
+;; Preserve the strict comparison used to choose a better instance.
 (= (cScore>= $cs1 $cs2)
-    (let ($pl $pr $cl $cr) ((getPenScore $cs1) (getPenScore $cs2) (getComp $cs1) (getComp $cs2))
-        (if (isnan-math $pl)
-            False
-            (or (> $pl $pr) (and (== $pl $pr) (< $cl $cr))))))
+   (betterScore (getPenScore $cs1) (getComp $cs1) (getPenScore $cs2) (getComp $cs2)))
 
 (= (setUniPen (mkCscore $scor $cpxy $complexityPenalty $uniformityPenalty $penalizedScore) $newUniPen)
     (mkCscore $scor $cpxy $complexityPenalty $newUniPen $penalizedScore))
