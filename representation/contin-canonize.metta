@@ -14,32 +14,6 @@
            False))
       ($bad False))))
 
-;; Validate standalone feature labels before expanding the exemplar.
-;; $tree -- Reduced numeric exemplar.
-;; $labels -- Feature labels in table order, without the target.
-;; Returns: The expanded tree or an input error.
-(= (continCanonize $tree $labels)
-   (if (areContinLabelsValid $labels ())
-       (canonizeContinExemplar $tree $labels)
-       (mkCEvalError "InvalidClassicContinLabels")))
-
-;; Check each exemplar against the validated features before buildContin assigns knobs.
-;; Reference: classic build_knobs.cc:704–1009.
-;; $tree -- Reduced numeric exemplar.
-;; $labels -- Validated feature labels in table order.
-;; Returns: The expanded tree or InvalidTree.
-(= (canonizeContinExemplar $tree $labels)
-   (if (isContinExemplar $tree $labels)
-       (let* (($ignored (continIgnoreOps))
-              ($features (filter-atom $labels $label (operatorAllowed $label $ignored)))
-              ($functions (filter-atom (continUnaryOps) $op (operatorAllowed $op $ignored)))
-              ($terms (map-atom $features $label (multAdd (continLeafTree $label))))
-              ($args (mkTree (mkNode c_add) $terms))
-              ($unary (map-atom $functions $op (multAdd (mkTree (mkNode $op) ($args)))))
-              ($settings ((param linearRegression) (List.concat $unary $terms))))
-         (continCanonize $tree $settings (operatorAllowed c_div $ignored)))
-       (mkCEvalError "InvalidTree")))
-
 ;; Quote the arithmetic heads to keep them as data. Only new terms use the ignore list.
 ;; Returns: Unary operators in classic rec_canonize order.
 (= (continUnaryOps) (quote (c_sin c_log c_exp)))
@@ -50,25 +24,19 @@
 (= (multAdd $tree)
    (mkTree (mkNode c_mul) ((continLeafTree 0.0) $tree)))
 
-;; Stop at the first numeric leaf. A fold would visit the remaining operands.
-;; $terms -- Remaining operands in tree order.
-;; $index -- Zero-based position of the next operand.
-;; Returns: The index and constant tree, or () if no constant exists.
-(= (firstContinConstant () $index) ())
-(= (firstContinConstant (cons $term $rest) $index)
-   (if (isContinConstant $term)
-       ($index $term)
-       (firstContinConstant $rest (+ $index 1))))
+;; List.index returns -1 when no operand is a numeric constant.
+(= (continConstantIndex $terms)
+   (List.index (List.map isContinConstant $terms) True))
 
 ;; Separate the first numeric child, swapping it with the last child as in add_constant_child.
 ;; $terms -- Summands in exemplar order.
 ;; Returns: The remaining terms and the constant, which defaults to zero.
 (= (addConstantChild $terms)
-   (case (firstContinConstant $terms 0)
-     ((() ($terms (continLeafTree 0.0)))
-      (($index $constant)
-       (let ($prefix ($last)) (List.splitAt (- (size-atom $terms) 1) $terms)
-         ((List.replaceAt $prefix $index $last) $constant))))))
+   (let $index (continConstantIndex $terms)
+     (if (== $index -1)
+         ($terms (continLeafTree 0.0))
+         (let ($prefix ($last)) (List.splitAt (- (size-atom $terms) 1) $terms)
+           ((List.replaceAt $prefix $index $last) (index-atom $terms $index))))))
 
 ;; Place the scale last. Keep a multi-factor product together when it already has a coefficient.
 ;; $tree -- Input term, with or without a scale.
@@ -76,10 +44,10 @@
 (= (canonizeTimes $tree)
    (case $tree
      (((mkTree (mkNode c_mul) $factors)
-       (case (firstContinConstant $factors 0)
-         ((() (List.concat $factors ((continLeafTree 1.0))))
-          (($index $constant)
-           ((groupOperands c_mul (List.removeAtIdx $factors $index)) $constant)))))
+       (let $index (continConstantIndex $factors)
+         (if (== $index -1)
+             (List.concat $factors ((continLeafTree 1.0)))
+             ((groupOperands c_mul (List.removeAtIdx $factors $index)) (index-atom $factors $index)))))
       ($other ($tree (continLeafTree 1.0))))))
 
 ;; Expand the first factor while retaining the outer scale (linear_canonize_times).
@@ -137,30 +105,6 @@
 (= (canonizeDiv (mkTree (mkNode c_div) ($num $den)) $settings)
    (mkTree (mkNode c_div) ((linearCanonizeTimes $num $settings) (linearCanonize $den $settings))))
 
-;; Keep existing quotients separate and place the bias last (contin_canonize).
-;; $tree -- Validated exemplar, including the empty sum or zero seed.
-;; $settings -- Linear mode and the inactive terms.
-;; $divide -- Whether to introduce a new denominator.
-;; Returns: A sum of the scaled expression, existing fractions and the bias.
-(= (continCanonize $tree $settings $divide)
-   (case $tree
-     (((mkTree (mkNode c_div) $args)
-       (mkTree (mkNode c_add) ((canonizeDiv $tree $settings) (continLeafTree 0.0))))
-
-      ((mkTree (mkNode c_add) $terms)
-       (let* ((($rest $bias) (addConstantChild $terms))
-              (($plain $fractions) (partitionOperands isNotDivision $rest))
-              ($body (mkTree (mkNode c_add) $plain))
-              ($first (canonizeContinTerm $body $settings $divide))
-              ;; Each move_after in classic inserts a quotient at the same position.
-              ($expanded (map-atom (reverse $fractions) $fraction (canonizeDiv $fraction $settings))))
-         (mkTree (mkNode c_add) (cons $first (List.concat $expanded ($bias))))))
-
-      ($term
-       (let* (($body (if (isLeafValue $term 0) (mkTree (mkNode c_add) ()) $term))
-              ($first (canonizeContinTerm $body $settings $divide)))
-         (mkTree (mkNode c_add) ($first (continLeafTree 0.0))))))))
-
 ;; Expand the leading term and give it a denominator of one when division is enabled.
 ;; $tree -- Sum without its bias and quotients, or a standalone term.
 ;; $settings -- Linear mode and the inactive terms.
@@ -176,3 +120,38 @@
 ;; $children -- Operands of the summand.
 ;; Returns: True for every term except a quotient.
 (= (isNotDivision (mkTree (mkNode $op) $children)) (!= $op c_div))
+
+;; Validate the exemplar before adding inactive terms (classic build_knobs.cc, lines 704-1009).
+;; $tree -- Numeric exemplar, including an empty sum or a zero seed.
+;; $labels -- Input labels in table order, without the target.
+;; Returns: The expanded sum with its bias last, or a validation error.
+(= (continCanonize $tree $labels)
+   (if (not (areContinLabelsValid $labels ()))
+       (mkCEvalError "InvalidClassicContinLabels")
+       (if (not (isContinExemplar $tree $labels))
+           (mkCEvalError "InvalidTree")
+           (let* (($ignored (continIgnoreOps))
+                  ($features (filter-atom $labels $label (operatorAllowed $label $ignored)))
+                  ($functions (filter-atom (continUnaryOps) $op (operatorAllowed $op $ignored)))
+                  ($featureTerms (map-atom $features $label (multAdd (continLeafTree $label))))
+                  ($unaryInput (mkTree (mkNode c_add) $featureTerms))
+                  ($unary (map-atom $functions $op (multAdd (mkTree (mkNode $op) ($unaryInput)))))
+                  ($settings ((param linearRegression) (List.concat $unary $featureTerms)))
+                  ($divide (operatorAllowed c_div $ignored)))
+             (case $tree
+               (((mkTree (mkNode c_div) $args)
+                 (mkTree (mkNode c_add) ((canonizeDiv $tree $settings) (continLeafTree 0.0))))
+
+                ((mkTree (mkNode c_add) $terms)
+                 (let* ((($rest $bias) (addConstantChild $terms))
+                        (($plain $fractions) (partitionOperands isNotDivision $rest))
+                        ($body (mkTree (mkNode c_add) $plain))
+                        ($first (canonizeContinTerm $body $settings $divide))
+                        ;; Each move_after in classic inserts a quotient at the same position.
+                        ($expanded (map-atom (reverse $fractions) $fraction (canonizeDiv $fraction $settings))))
+                   (mkTree (mkNode c_add) (cons $first (List.concat $expanded ($bias))))))
+
+                ($term
+                 (let* (($body (if (isLeafValue $term 0) (mkTree (mkNode c_add) ()) $term))
+                        ($first (canonizeContinTerm $body $settings $divide)))
+                   (mkTree (mkNode c_add) ($first (continLeafTree 0.0)))))))))))
