@@ -67,7 +67,7 @@
    (let* (($basic (reduceWithoutFactorizeDistribute $tree $rules))
           ($factored (factorizeContin $basic $rules))
           ($kept (if (< (treeNodeCount $factored) (treeNodeCount $basic)) $factored $basic))
-          ($distributed (rewriteArithmeticDown $kept (reduceDistribute iterWithoutFactorizeDistribute $rules)))
+          ($distributed (downwards $kept (reduceDistribute iterWithoutFactorizeDistribute $rules)))
           ($refactored (factorizeContin $distributed $rules))
           ($result (if (< (treeNodeCount $refactored) (treeNodeCount $kept)) $refactored $kept)))
      (if (== $tree $result) $result (continReduction $result $rules))))
@@ -80,8 +80,8 @@
 ;; Returns: The tree after factoring and one basic pass.
 ;; Example -- (c_add (c_div x z) (c_div y z)) -> (c_div (c_add x y) z)
 (= (factorizeContin $tree ($labels $passes $div))
-   (let* (($factored (rewriteArithmeticDown $tree (reduceFactorize $labels)))
-          ($result (if $div (rewriteArithmeticDown $factored (reduceFactorizeFraction $labels)) $factored)))
+   (let* (($factored (downwards $tree (reduceFactorize $labels)))
+          ($result (if $div (downwards $factored (reduceFactorizeFraction $labels)) $factored)))
      (reduceWithoutFactorizeDistribute $result ($labels $passes $div))))
 
 ;; Repeat the basic pass sequence until the tree is stable.
@@ -102,26 +102,26 @@
 ;; Returns: The tree after one sequence of basic passes.
 ;; Example -- (c_add 0 (c_mul 1 x)) -> (c_mul x)
 (= (reduceWithoutFactorizeDistribute $tree ($labels $passes $div))
-   (let* (($products (rewriteArithmeticDown $tree reduceTimesOneZero))
-          ($sums (rewriteArithmeticDown $products reducePlusZero))
-          ($leveled (rewriteArithmeticDown $sums level))
-          ($folded (rewriteArithmeticUp $leveled evalConstants))
-          ($collapsed (rewriteArithmeticDown $folded reducePlusTimesOneChild))
-          ($cleanSums (rewriteArithmeticDown $collapsed reducePlusZero))
-          ($cleanProducts (rewriteArithmeticDown $cleanSums reduceTimesOneZero))
+   (let* (($products (downwards $tree reduceTimesOneZero))
+          ($sums (downwards $products reducePlusZero))
+          ($leveled (downwards $sums level))
+          ($folded (upwards $leveled evalConstants))
+          ($collapsed (downwards $folded reducePlusTimesOneChild))
+          ($cleanSums (downwards $collapsed reducePlusZero))
+          ($cleanProducts (downwards $cleanSums reduceTimesOneZero))
           ($expanded (foldl-atom $passes $cleanProducts $acc $rule
-                       (rewriteArithmeticDown $acc $rule)))
-          ($ordered (rewriteArithmeticUp $expanded (reorderCommutative $labels))))
-     (if $div (rewriteArithmeticDown $ordered reduceFraction) $ordered)))
+                       (downwards $acc $rule)))
+          ($ordered (upwards $expanded (reorderCommutative $labels))))
+     (if $div (downwards $ordered reduceFraction) $ordered)))
 
 ;; Each rule checks its own operator. Bind any settings before the walk.
-(= (rewriteArithmeticDown $tree $rule)
+(= (downwards $tree $rule)
    (let (mkTree $node $children) ($rule $tree)
-     (mkTree $node (List.mapOverArg rewriteArithmeticDown $children $rule))))
+     (mkTree $node (List.mapOverArg downwards $children $rule))))
 
 ;; Fold children before the parent when a rule needs their reduced values.
-(= (rewriteArithmeticUp (mkTree $node $children) $rule)
-   (let $tree (mkTree $node (List.mapOverArg rewriteArithmeticUp $children $rule))
+(= (upwards (mkTree $node $children) $rule)
+   (let $tree (mkTree $node (List.mapOverArg upwards $children $rule))
      ($rule $tree)))
 
 ;; Simplify a tree locally while retaining the order of operands that can fail.
@@ -131,7 +131,7 @@
 (= (reduceContinTree $tree)
    (if (isContinTreeWellFormed $tree)
        (let $div (operatorAllowed c_div (continIgnoreOps))
-         (rewriteArithmeticUp $tree (reduceOrderedNode $div)))
+         (upwards $tree (reduceOrderedNode $div)))
        (mkCEvalError "InvalidMaterializedTree")))
 
 ;; Keep a symbolic numerator over zero until evaluation can check its value.
