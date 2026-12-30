@@ -37,8 +37,8 @@
 (= (orderOperands $children $labels)
    (if (or (== $children ()) (hasOneAtom $children))
        $children
-       (let $keyed (map-atom $children $child ((classicTreeOrderKey $child $labels) $child))
-         (map-atom (List.sort $keyed keyedTreeBefore) ($key $child) $child))))
+       (let $keyed (map-atom $children $child ((subtreeOrderKey $child $labels) $child))
+         (map-atom (List.sort $keyed lexicographicSubtreeOrder) ($key $child) $child))))
 
 ;; Quote the operator order because these symbols are live function heads.
 ;; Encode a Combo vertex and its children for sorting or equality.
@@ -48,7 +48,7 @@
 ;;   $children: Child nodes in the current order.
 ;;   $labels: Input labels in classic argument index order, or byName for equality without a table.
 ;; Example -- With labels (x y), (c_mul 2 x) -> (3 0 1 2.0 0 8 0 0 0)
-(= (classicTreeOrderKey (mkTree (mkNode $value) $children) $labels)
+(= (subtreeOrderKey (mkTree (mkNode $value) $children) $labels)
    (let* (($operators (quote (c_add c_mul c_div c_exp c_log c_sin)))
           ($operatorIndex (List.index $operators $value))
           ($vertexKey (if (== (get-type $value) Number)
@@ -57,7 +57,7 @@
                               ((+ 2 $operatorIndex) 0)
                               ((+ 2 (List.length $operators))
                                 (if (== $labels byName) $value (List.index $labels $value))))))
-          ($childKeys (map-atom $children $child (classicTreeOrderKey $child $labels))))
+          ($childKeys (map-atom $children $child (subtreeOrderKey $child $labels))))
      (List.concat $vertexKey (List.foldr List.concat (0) $childKeys))))
 
 ;; Compare two trees by their precomputed keys.
@@ -65,7 +65,7 @@
 ;;   $rightKey: Numeric key for the right subtree.
 ;;   $leftTree: Left subtree paired with its key.
 ;;   $rightTree: Right subtree paired with its key.
-(= (keyedTreeBefore ($leftKey $leftTree) ($rightKey $rightTree))
+(= (lexicographicSubtreeOrder ($leftKey $leftTree) ($rightKey $rightTree))
    (numericListBefore $leftKey $rightKey))
 
 ;; Compare numeric sequences lexicographically.
