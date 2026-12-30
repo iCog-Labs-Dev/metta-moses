@@ -11,18 +11,17 @@
 (= (removeDupInsts $rep $id $instances $limit)
    (removeDupInsts $rep $id $instances $limit ()))
 
-;; Compare the same reduced candidates that the scorer uses, as in merging.cc.
-;; $rep -- Representation for this deme.
-;; $id -- Deme identifier.
-;; $instances -- Instances sorted by penalized score.
-;; $limit -- Remaining slots for distinct neighbors.
-;; $context -- Scoring context that supplies the regression feature order.
-;; Returns: The first instance of each adjacent group, up to the limit.
-(= (removeDupInsts $rep $id $instances $limit $context)
+;; Action programs can match across score groups. Compare their reduced forms.
+(= (isActionMerge $context)
    (case $context
-     (((mkActionCtx $trials) (uniqueActionInstances $rep $id $instances $limit $context ()))
-      ((mkActionCtx $trials $ratio $target) (uniqueActionInstances $rep $id $instances $limit $context ()))
-      ($other (uniqueAdjacentInstances $rep $id $instances $limit $context)))))
+     (((mkActionCtx $trials) True)
+      ((mkActionCtx $trials $ratio $target) True)
+      ($other False))))
+
+(= (removeDupInsts $rep $id $instances $limit $context)
+   (if (isActionMerge $context)
+       (uniqueActionInstances $rep $id $instances $limit $context ())
+       (uniqueAdjacentInstances $rep $id $instances $limit $context)))
 
 ;; Equivalent action programs can have different penalties. Keep the first
 ;; occurrence in score order, even when another program separates the two.
@@ -89,7 +88,8 @@
            (println! (Keep $uTopCnd Unique instances from
                            (List.length $sortedSInstList)))
            ()))
-    ($uniqueTopCandidates (removeDupInsts $rep $id $sortedSInstList $uTopCnd $context))
+    ;; Only remove adjacent ties here. The pool size controls score trimming.
+    ($uniqueTopCandidates (uniqueAdjacentInstances $rep $id $sortedSInstList $uTopCnd $context))
  )
  $uniqueTopCandidates
  ))
@@ -136,6 +136,15 @@
        ($filteredSInstList (filterDemeByScore $sInstList (- $demeSize 1) $botSc)))
        $filteredSInstList))))
 
+;; Trim by score before comparing nonadjacent actions. Otherwise duplicate
+;; removal can take the pool below minPoolSize and disable score trimming.
+(= (trimDemeForMerge $rep $id $instances $context $metapop)
+   (let $trimmed (trimDownDeme $instances)
+     (if (isActionMerge $context)
+         (uniqueActionInstances $rep $id $trimmed (List.length $trimmed) $context
+           (map-atom $metapop $ex (cleanActionTree (getExemplarTree $ex))))
+         $trimmed)))
+
 ;; Find the strongest raw result before merge's penalized-score filters.
 ;; C++ `_best_candidates` breaks a raw-score tie by lower complexity; an exact
 ;; raw/complexity tie keeps the first evaluated instance in this single-result
@@ -176,7 +185,10 @@
        (foldl-atom $instances () $trees $si
          (let $score (getSInstScore $si)
            (if (isMergeScoreValid $score $context)
-               (let* (($tree (getCandidate $rep $demeId (getInst $si) $context))
+               (let* (;; Keep the action layout for expansion. Score its reduced form.
+                      ($tree (if (isActionMerge $context)
+                                 (getCandidateHelper (getInst $si) (getRepTree $rep))
+                                 (getCandidate $rep $demeId (getInst $si) $context)))
                       ($behavior
                         (case $context
                           (((mkContinCtx $table $loss $coefficient)
@@ -184,7 +196,7 @@
                               ((($total (mkBScore $rows)) (mkBScore $rows))
                                ($error $error))))
                            ((mkITable $columns $labels) (scoreTree $context $tree &bscoreCache))
-                           ((mkActionCtx $trials $ratio $target) (scoreActionTree $tree $trials &actionScoreCache))))))
+                           ((mkActionCtx $trials $ratio $target) (scoreActionTree (cleanActionTree $tree) $trials &actionScoreCache))))))
                  (case $behavior
                    (((mkCEvalError $reason) $trees)
                     ($valid (cons (mkExemplar $tree $demeId $score $valid) $trees)))))
@@ -307,7 +319,7 @@
                    (println! (KeptUniqueTopCandidates NewSize:
                                (List.length $unqCandidates)))
                    ()))
-            ($trimmedDeme (trimDownDeme $unqCandidates))  ;; further trims the deme
+            ($trimmedDeme (trimDemeForMerge $rep $demeId $unqCandidates $scoringContext $metapop))  ;; further trims the deme
             ($_ (if (param diagnostics)
                    (println! (TrimmedDownDeme:
                                (List.length $trimmedDeme)))
