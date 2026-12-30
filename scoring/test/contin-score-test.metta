@@ -316,3 +316,10 @@
           ((mkSInstSet $sorted) (sortDeme (mkSInstSet ($bad $low)))))
      (List.map getInst $sorted))
    ((mkInst (1)) (mkInst (0))))
+
+;; Diagnostics count x + 0 as x, just like the score cache and the merge.
+!(assertEqual
+   (let* (($deme (createDemeSpace (scoreTestRep) (mkDemeId "diagnostic")))
+          ($_ (setDemeInstances $deme ((mkSInst (mkPair (mkInst (0 0)) (worstCscore)))))))
+     (diagnosticDemeTrees ($deme) (scoreTestContext)))
+   ((regressionFeatureTree)))
