@@ -39,7 +39,7 @@
            (foldl-atom $groups (() () () 0) $state $group
              (let* (($eligible (filter-atom $group $factor (not (isLeafValue $factor 1))))
                     ($keyed (map-atom $eligible $factor
-                              ((classicTreeOrderKey $factor $labels) (treeNodeCount $factor)))))
+                              ((subtreeOrderKey $factor $labels) (treeNodeCount $factor)))))
                (foldl-atom (unique-atom $keyed) $state $acc $item (countArithmeticFactor $item $acc))))))
      (if (> $saving 0)
          (extractArithmeticFactor $terms $groups $best $labels $side)
@@ -74,7 +74,7 @@
 ;; Example -- Extracting x from x*y/z + x*w + v puts v before the new product.
 (= (extractArithmeticFactor $terms $groups $key $labels $side)
    (let* (($indexed (map-atom (List.zip $terms $groups) ($term $group)
-                     ($term $group (List.index (List.mapOverArg classicTreeOrderKey $group $labels) $key))))
+                     ($term $group (List.index (List.mapOverArg subtreeOrderKey $group $labels) $key))))
           ($matches (filter-atom $indexed ($term $group $index) (>= $index 0)))
           ($otherTerms (List.concat
                         (map-atom (filter-atom $indexed ($term $group $index) (< $index 0))
