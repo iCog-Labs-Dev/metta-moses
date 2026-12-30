@@ -341,48 +341,34 @@
    (appendNewInstances $demeSpace
      (sampleNeighborhood $totalNeighbors $numNewInstances $centerInst $demeSpace $dist)))
 
-;; Generate the complete discrete sample before checking which rows already have scores.
-;; $totalNeighbors -- Neighborhood size estimate.
-;; $numNewInstances -- Maximum number of proposals.
-;; $centerInst -- Current settings.
-;; $demeSpace -- Source of the discrete knob map.
-;; $dist -- Search distance.
-;; Returns: Proposals in generation order with placeholder scores.
-(= (sampleNeighborhood $totalNeighbors $numNewInstances $centerInst $demeSpace $dist)
-   (let*
-     (
-       ((mkRep $kbMp $tree) (getDemeRep $demeSpace))
-       ((mkKbMap (mkDscMp $disc)) $kbMp)
-       ($updatedTotalNeighbors
-         (if (> (* 2 $numNewInstances) $totalNeighbors)
-             (countNeighborhood $kbMp $centerInst $dist $numNewInstances)
-             $totalNeighbors))
-       ($newInstances
-         (if (< $numNewInstances $updatedTotalNeighbors)
-             (sampleFromNeighborhood $numNewInstances $dist $kbMp $centerInst)
-             (generateAllInNeighborhoodForDisc (mkDscMp $disc) $centerInst $dist)))
-     )
-     (List.map initInstScore $newInstances)))
-
-;; Enumerate only when the requested budget could cover the neighborhood.
-;; $estimate -- Estimated size of this neighborhood.
-;; $limit -- Remaining allowance for new instances.
-;; $center -- Canonical instance from the optimizer.
-;; $entries -- Knobs shared by all iterations.
-;; $demeSpace -- Source of the continuous knob map.
-;; $dist -- Exact distance to explore.
-;; Returns: Proposals in generation order, including previous visits.
-(= (sampleNeighborhood $estimate $limit (mkInst $values) (mkContinMp $entries) $demeSpace $dist)
-   (let* (
-          ;; One extra row distinguishes a complete neighborhood from a truncated prefix.
-          ($enumerate (> (* 2 $limit) $estimate))
-          ($rows (if $enumerate (varyContinKnobs $entries 0 $values $dist True (+ $limit 1)) ()))
-          ($neighbors
-            (if (and $enumerate (<= (size-atom $rows) $limit)) $rows
-                ;; Sampling needs a different knob for each move.
-                (if (or (<= $limit 0) (> $dist (size-atom $entries))) ()
-                    (sampleFromNeighborhood $limit $dist (mkKbMap (mkContinMp $entries)) (mkInst $values))))))
-     (List.map initInstScore $neighbors)))
+;; Use the estimate to decide whether to count before sampling. Keep the
+;; proposal order and repeated visits until the optimizer selects fresh rows.
+(= (sampleNeighborhood $estimate $limit $center $demeSpace $dist)
+   (if (<= $limit 0) ()
+       (let* (((mkRep (mkKbMap $map) $tree) (getDemeRep $demeSpace))
+              ($countFirst (> (* 2 $limit) $estimate))
+              ($proposals
+                (case $map
+                  (((mkDscMp $disc)
+                    (let $count (if $countFirst
+                                    (countNeighborhood (mkKbMap $map) $center $dist $limit)
+                                    $estimate)
+                      (if (<= $count $limit)
+                          (generateAllInNeighborhoodForDisc $map $center $dist)
+                          sample)))
+                   ((mkContinMp $entries)
+                    ;; One extra row distinguishes a complete neighborhood from a prefix.
+                    (let $rows (if $countFirst
+                                   (varyContinKnobs $entries 0 (second $center) $dist True (+ $limit 1))
+                                   ())
+                      (if (and $countFirst (<= (size-atom $rows) $limit))
+                          $rows
+                          ;; Random moves need one distinct knob per change.
+                          (if (> $dist (size-atom $entries)) () sample)))))))
+              ($neighbors (if (== $proposals sample)
+                              (sampleFromNeighborhood $limit $dist (mkKbMap $map) $center)
+                              $proposals)))
+         (List.map initInstScore $neighbors))))
 
 ;; Similar to sampleNewInstances above, but for feature selection.
 ;; It uses countNeighborhoodFs, sampleFromNeighborhoodFs and initInstScoreFs.

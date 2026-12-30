@@ -676,12 +676,8 @@
               (let* (($parents (sampleWindow (getDemeInstances $demeSpace) $prevStart $prevSize))
                      ($offspring ($crossoverFunction $parents $nNewNeighbors $prevCenter)))
                 (if $continuous (canonicalizeOffspring $neighborhood $offspring) $offspring))
-              (case $size
-                ((() ($samplingFunction $totalNNeighbors $nNewNeighbors $centerInst
-                                        (mkITable $rowOCoeff $neighborhood) $d))
-                 (contin
-                  ($samplingFunction $totalNNeighbors $nNewNeighbors $centerInst $neighborhood $demeSpace $d))
-                 ($other ($samplingFunction $totalNNeighbors $nNewNeighbors $centerInst $demeSpace $d))))))
+              (let $source (if $isFeatureSelection (mkITable $rowOCoeff $neighborhood) $demeSpace)
+                ($samplingFunction $totalNNeighbors $nNewNeighbors $centerInst $source $d))))
         ;; Store each vector once. Filtering changes the scoring queue, never the next parent pool.
         (($updatedInstSet $freshCount) (appendNewInstances $demeSpace $proposals))
         ($sampleSize (size-atom $proposals))
@@ -694,8 +690,6 @@
         ;; deconstruct the hyper params for fs function
         (($miConfi $prePenalty $preMinActivation $preMaxActivation $prePositive $scorerType) (if (== () $fsHyperparams) (() () () () () ()) $fsHyperparams))
 
-        ;; The $continuous check binds $other to mkActionCtx for action runs.
-        ;; Reusing $other here would make the numeric complexity ratio fail to match.
         ($incrementalContext
           (case $iTable
             (((mkContinCtx $table $loss $coefficient) $iTable)
