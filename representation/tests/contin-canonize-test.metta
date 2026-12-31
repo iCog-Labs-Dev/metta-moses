@@ -71,7 +71,7 @@
 
 ;; Standalone labels, invalid tables and undeclared inputs fail at their respective boundaries.
 !(assertEqual (createRepresentation contin 1 (continLeafTree x) (mkContinData (mkITable () (x x)) () 0) None False () None ())
-              (mkCEvalError "InvalidClassicContinLabels"))
+              (mkCEvalError "InvalidContinLabels"))
 !(assertEqual (createRepresentation contin 1 (continLeafTree x) (prepareContinTable (mkITable ((1) (3)) (x x))) None False () None ())
               (mkCEvalError "InvalidTable"))
 !(assertEqual (createRepresentation contin 1 (continLeafTree target) (prepareContinTable (mkITable ((1) (3)) (x target))) None False () None ())
@@ -140,7 +140,7 @@
 !(assertEqual (continCanonize (canonTestTree (quote (c_mul 0 missing))) (x)) (mkCEvalError "InvalidTree"))
 
 ;; Malformed inputs produce a single tagged error before the builder can drop a term.
-!(assertEqual (continCanonize (continLeafTree x) (x x)) (mkCEvalError "InvalidClassicContinLabels"))
+!(assertEqual (continCanonize (continLeafTree x) (x x)) (mkCEvalError "InvalidContinLabels"))
 !(assertEqual (continCanonize (continLeafTree missing) (x)) (mkCEvalError "InvalidTree"))
 !(assertEqual (continCanonize (canonTestTree (quote (c_div x))) (x)) (mkCEvalError "InvalidTree"))
 !(assertEqual (continCanonize (canonTestTree (quote (c_add x (c_div y)))) (x y)) (mkCEvalError "InvalidTree"))
