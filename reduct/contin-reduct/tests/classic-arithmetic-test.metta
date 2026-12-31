@@ -42,7 +42,8 @@
 !(assertEqual (arithmeticTestReduce (quote (c_div x (c_mul 2 0.5)))) (continLeafTree x))
 !(assertEqual (arithmeticTestReduce (quote (c_div x (c_mul 2 y 4))))
               (arithmeticTestTree (quote (c_div (c_mul 0.125 x) y))))
-!(assertEqual (arithmeticTestReduce (quote (c_div x (c_mul 1e308 1e308 y)))) (continLeafTree x))
+;; The constant product overflows. The reciprocal is zero in reduceInvertConstant.
+!(assertEqual (arithmeticTestReduce (quote (c_div x (c_mul 1e308 1e308 y)))) (continLeafTree 0.0))
 
 ;; Classic eval_constants retains signed overflow leaves before the next identity pass.
 !(assertEqual (arithmeticTestReduce (quote (c_add 1e308 1e308))) (continLeafTree (py-call (float inf))))
@@ -52,41 +53,57 @@
 !(assertEqual (arithmeticTestReduce (quote (c_log 0))) (continLeafTree (py-call (float -inf))))
 !(assertEqual (arithmeticTestReduce (quote (c_exp 1000))) (continLeafTree (py-call (float inf))))
 !(assertEqual (arithmeticTestReduce (quote (c_log (c_div 0 x)))) (continLeafTree (py-call (float -inf))))
-!(assertEqual (arithmeticTestReduce (quote (c_add 1e308 1e308 x))) (continLeafTree 0.0))
-!(assertEqual (arithmeticTestReduce (quote (c_mul 1e308 1e308 x))) (continLeafTree 1.0))
-!(assertEqual (arithmeticTestReduce (quote (c_mul (c_exp 1000) x))) (continLeafTree 1.0))
+!(assertEqual (arithmeticTestReduce (quote (c_add 1e308 1e308 x))) (continLeafTree (py-call (float inf))))
+!(assertEqual (arithmeticTestReduce (quote (c_mul 1e308 1e308 x))) (arithmeticTestTree (quote (c_mul 1e308 1e308 x))))
+!(assertEqual (arithmeticTestReduce (quote (c_mul (c_exp 1000) x))) (mkTree (mkNode c_mul) ((continLeafTree (py-call (float inf))) (continLeafTree x))))
 
-;; MOSES f88ccd327, effort 2. A numeric parent propagates the first overflow leaf.
+;; Use numeric results for overflow. Opposite infinities sum to NaN.
 !(assertEqual (arithmeticTestReduce (quote (c_add 2 (c_exp 1000)))) (continLeafTree (py-call (float inf))))
 !(assertEqual (arithmeticTestReduce (quote (c_mul 2 (c_exp 1000)))) (continLeafTree (py-call (float inf))))
 !(assertEqual (arithmeticTestReduce (quote (c_add (c_exp 1000) 2))) (continLeafTree (py-call (float inf))))
 !(assertEqual (arithmeticTestReduce (quote (c_mul 2 (c_log 0)))) (continLeafTree (py-call (float -inf))))
-!(assertEqual (arithmeticTestReduce (quote (c_add (c_exp 1000) (c_log 0)))) (continLeafTree (py-call (float inf))))
-!(assertEqual (arithmeticTestReduce (quote (c_add (c_log 0) (c_exp 1000)))) (continLeafTree (py-call (float -inf))))
+!(assertEqual (isnan-math (leafValue (arithmeticTestReduce (quote (c_add (c_exp 1000) (c_log 0)))))) True)
+!(assertEqual (isnan-math (leafValue (arithmeticTestReduce (quote (c_add (c_log 0) (c_exp 1000)))))) True)
 
-;; With a symbolic operand, the identity rules still run after constant folding.
-!(assertEqual (arithmeticTestReduce (quote (c_add x (c_exp 1000)))) (continLeafTree 0.0))
-!(assertEqual (arithmeticTestReduce (quote (c_mul x (c_exp 1000)))) (continLeafTree 1.0))
-!(assertEqual (arithmeticTestReduce (quote (c_add x 2 (c_exp 1000)))) (continLeafTree 0.0))
-!(assertEqual (arithmeticTestReduce (quote (c_mul x 2 (c_exp 1000)))) (continLeafTree 1.0))
+;; Preserve nonfinite results instead of the FP_NAN and FP_INFINITE codes in classic f88ccd327.
+!(assertEqual (arithmeticTestReduce (quote (c_add x (c_exp 1000)))) (continLeafTree (py-call (float inf))))
+!(assertEqual (arithmeticTestReduce (quote (c_mul x (c_exp 1000)))) (mkTree (mkNode c_mul) ((continLeafTree x) (continLeafTree (py-call (float inf))))))
+!(assertEqual (arithmeticTestReduce (quote (c_add x 2 (c_exp 1000)))) (continLeafTree (py-call (float inf))))
+!(assertEqual (arithmeticTestReduce (quote (c_mul x 2 (c_exp 1000)))) (mkTree (mkNode c_mul) ((continLeafTree x) (continLeafTree 2) (continLeafTree (py-call (float inf))))))
 
-;; Classic checks factors from left to right (contin_rules.cc:64–89).
-!(assertEqual (reduceTimesOneZero (mkTree (mkNode c_mul) ((continLeafTree (py-call (float nan))) (continLeafTree 0)))) (continLeafTree 1.0))
+;; Multiplication stops at zero only if it precedes the nonfinite factor.
+!(assertEqual (isnan-math (leafValue (reduceTimesOneZero (mkTree (mkNode c_mul) ((continLeafTree (py-call (float nan))) (continLeafTree 0)))))) True)
 !(assertEqual (reduceTimesOneZero (mkTree (mkNode c_mul) ((continLeafTree 0) (continLeafTree (py-call (float nan)))))) (continLeafTree 0.0))
-!(assertEqual (reduceSin (mkTree (mkNode c_sin) ((continLeafTree (py-call (float inf)))))) (continLeafTree 0.0))
-!(assertEqual (reduceLogDivTimes (mkTree (mkNode c_log) ((arithmeticTestTree (quote (c_div 0 x)))))) (continLeafTree 1.0))
+!(assertEqual (isnan-math (leafValue (reduceSin (mkTree (mkNode c_sin) ((continLeafTree (py-call (float inf)))))))) True)
+!(assertEqual (reduceLogDivTimes (mkTree (mkNode c_log) ((arithmeticTestTree (quote (c_div 0 x)))))) (continLeafTree (py-call (float -inf))))
 
 ;; Classic keeps the zero scale and the trailing -1 until later passes (contin_rules.cc:805-819).
 !(assertEqual (reduceLogDivTimes (mkTree (mkNode c_log) ((mkTree (mkNode c_div) ((continLeafTree (py-call (float inf))) (continLeafTree x))))))
               (arithmeticTestTree (quote (c_mul (c_log (c_mul 0.0 x)) -1.0))))
 
-;; Nonfinite leaves reach different passes depending on the parent (classic effort 2).
-!(assertEqual (reducePlusZero (mkTree (mkNode c_add) ((continLeafTree x) (continLeafTree (py-call (float inf)))))) (continLeafTree 0.0))
+;; An infinite addend keeps its sign. NaN propagates through sums and products.
+!(assertEqual (reducePlusZero (mkTree (mkNode c_add) ((continLeafTree x) (continLeafTree (py-call (float inf)))))) (continLeafTree (py-call (float inf))))
+
+!(assertEqual (isnan-math (leafValue (reducePlusZero
+                (mkTree (mkNode c_add) ((continLeafTree x) (continLeafTree (py-call (float nan)))))))) True)
+!(assertEqual (isnan-math (leafValue (reduceTimesOneZero
+                (mkTree (mkNode c_mul) ((continLeafTree x) (continLeafTree (py-call (float nan)))))))) True)
+!(assertEqual (arithmeticTestReduce (quote (c_add x (c_log 0)))) (continLeafTree (py-call (float -inf))))
+!(assertEqual (arithmeticTestReduce (quote (c_mul -2 (c_exp 1000)))) (continLeafTree (py-call (float -inf))))
+;; A nonfinite input to sine produces NaN, including after constant folding.
+!(assertEqual (isnan-math (leafValue (arithmeticTestReduce (quote (c_sin (c_exp 1000)))))) True)
+;; Scoring rejects a nonfinite leaf as a prediction.
+!(assertEqual (continEval (cleanContinTree (arithmeticTestTree (quote (c_add x (c_exp 1000)))) (x)) ((x 3)))
+              (mkCEvalError "NonFinite"))
+;; A zero input can skip overflow on its right. A nonfinite leaf on its left fails first.
+!(assertEqual (continEval (arithmeticTestReduce (quote (c_mul x (c_exp 1000)))) ((x 0))) 0.0)
+!(assertEqual (continEval (arithmeticTestReduce (quote (c_mul (c_exp 1000) x))) ((x 0)))
+              (mkCEvalError "NonFinite"))
 !(assertEqual (continReduce
                 (mkTree (mkNode c_div) ((continLeafTree x) (continLeafTree (py-call (float inf))))) (x))
               (continLeafTree 0.0))
 !(assertEqual (arithmeticTestReduce (quote (c_div 1 (c_exp 1000)))) (continLeafTree (py-call (float inf))))
-!(assertEqual (arithmeticTestReduce (quote (c_sin (c_add 1e308 1e308 x)))) (continLeafTree 0.0))
+!(assertEqual (isnan-math (leafValue (arithmeticTestReduce (quote (c_sin (c_add 1e308 1e308 x)))))) True)
 !(assertEqual (arithmeticTestReduce (quote (c_div 0 0))) (continLeafTree 0.0))
 !(assertEqual (arithmeticTestReduce (quote (c_div 1 0))) (continLeafTree (py-call (float inf))))
 
@@ -277,8 +294,8 @@
               (arithmeticTestTree (quote (c_sin (c_add x 0.71681469282041377 y)))))
 !(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_add 3 x -3)))))
               (arithmeticTestTree (quote (c_sin (c_add 0.0 x)))))
-!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_add x 1e308 1e308)))))
-              (arithmeticTestTree (quote 0.0)))
+!(assertEqual (isnan-math (leafValue (reduceSin (arithmeticTestTree (quote (c_sin (c_add x 1e308 1e308)))))))
+              True)
 !(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_add x -12.566370614359172)))))
               (arithmeticTestTree (quote (c_sin (c_add x -6.2831853071795862)))))
 

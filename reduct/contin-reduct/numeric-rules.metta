@@ -53,8 +53,8 @@
          $phase)))
 
 ;; Combine phase constants at the first constant position (contin_rules.cc:965–1006).
-;; $args -- Sine operand list.
-;; Returns: The sine with its reduced phase, or the FP_NAN code 0 for a nonfinite phase.
+;; $tree -- Subtree to check for a sine with a constant phase term.
+;; Returns: The sine with its reduced phase, or NaN for a nonfinite phase.
 ;; Example -- (c_sin (c_add 3 x -3)) -> (c_sin (c_add 0.0 x))
 (= (reduceSin $tree)
    (case $tree
@@ -72,14 +72,14 @@
                                     ($sum (replaceOperandGroup $terms (car-atom $constants) $others $leaf)))
                                (mkTree (mkNode c_sin) ((mkTree (mkNode c_add) $sum))))
                              (mkTree (mkNode c_sin) ($leaf))))
-                       (continLeafTree 0.0))))))
+                       (continLeafTree (c_sin ($phase))))))))
           ($other (mkTree (mkNode c_sin) $args)))))
       ($other $tree))))
 
 ;; Extract exponentials from a logarithm or invert a constant numerator (contin_rules.cc:793-857).
 ;; Classic accepts nonfinite constants here. The reciprocal of positive infinity is zero.
-;; $args -- Logarithm operand list.
-;; Returns: The classic sum, negative logarithm or FP_INFINITE code 1 for log(0/x).
+;; $tree -- Subtree to check for a logarithm of a quotient or product.
+;; Returns: The classic sum, negative logarithm or negative infinity for log(0/x).
 ;; Example -- (c_log (c_mul (c_exp x) y)) -> (c_add (c_log (c_mul y)) x)
 (= (reduceLogDivTimes $tree)
    (case $tree
@@ -93,7 +93,7 @@
                    (if (== $rest ()) $xs
                        (cons (mkTree (mkNode c_log) ((mkTree (mkNode c_mul) $rest))) $xs))))))
           (((mkTree (mkNode c_div) ($num $den)))
-           (if (isLeafValue $num 0) (continLeafTree 1.0)
+           (if (isLeafValue $num 0) (continLeafTree (py-call (float -inf)))
                (if (isContinConstant $num)
                    (let $scale (continLeafTree (py-call (operator.truediv 1.0 (leafValue $num))))
                      (mkTree (mkNode c_mul)
@@ -103,7 +103,7 @@
       ($other $tree))))
 
 ;; Merge exponentials at the first exponential factor (contin_rules.cc:861–884).
-;; $terms -- Product factors.
+;; $tree -- Subtree to check for a product of exponentials.
 ;; Returns: The product with the combined exponential in place.
 ;; Example -- (c_mul (c_exp x) (c_exp y)) -> (c_mul (c_exp (c_add x y)))
 (= (reduceExpTimes $tree)
@@ -118,7 +118,7 @@
       ($other $tree))))
 
 ;; Insert -1 after the first factor of the exponent (contin_rules.cc:888–915).
-;; $args -- Dividend and divisor.
+;; $tree -- Subtree to check for a quotient with an exponential divisor.
 ;; Returns: A product with the negated exponent or the unchanged division.
 ;; Example -- (c_div x (c_exp (c_mul y z))) -> (c_mul x (c_exp (c_mul y -1.0 z)))
 (= (reduceExpDiv $tree)
@@ -135,7 +135,7 @@
       ($other $tree))))
 
 ;; Extract logarithms from an exponent when ABS_LOG is disabled (contin_rules.cc:919).
-;; $args -- Exponent operand list.
+;; $tree -- Subtree to check for an exponential with logarithmic terms.
 ;; Returns: The product of the log arguments and any remaining exponential.
 ;; Example -- (c_exp (c_add (c_log x) y)) -> (c_mul (c_exp (c_add y)) x)
 (= (reduceExpLog $tree)
@@ -169,7 +169,7 @@
           ($other $keep))))))
 
 ;; Combine logs at the first positive logarithm (contin_rules.cc:718–786).
-;; $terms -- Addends in traversal order.
+;; $tree -- Subtree to check for a sum of logarithms.
 ;; Returns: The sum with the combined log, or the original sum if no positive log exists.
 ;; Example -- (c_add (c_log x) (c_mul -1 (c_log y))) -> (c_add (c_log (c_div x y)))
 (= (reduceSumLog $tree)
