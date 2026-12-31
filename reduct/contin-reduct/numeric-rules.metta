@@ -54,7 +54,7 @@
 
 ;; Combine phase constants at the first constant position (contin_rules.cc:965–1006).
 ;; $tree -- Subtree to check for a sine with a constant phase term.
-;; Returns: The sine with its reduced phase, or the FP_NAN code 0 for a nonfinite phase.
+;; Returns: The sine with its reduced phase, or NaN for a nonfinite phase.
 ;; Example -- (c_sin (c_add 3 x -3)) -> (c_sin (c_add 0.0 x))
 (= (reduceSin $tree)
    (case $tree
@@ -72,14 +72,14 @@
                                     ($sum (replaceOperandGroup $terms (car-atom $constants) $others $leaf)))
                                (mkTree (mkNode c_sin) ((mkTree (mkNode c_add) $sum))))
                              (mkTree (mkNode c_sin) ($leaf))))
-                       (continLeafTree 0.0))))))
+                       (continLeafTree (c_sin ($phase))))))))
           ($other (mkTree (mkNode c_sin) $args)))))
       ($other $tree))))
 
 ;; Extract exponentials from a logarithm or invert a constant numerator (contin_rules.cc:793-857).
 ;; Classic accepts nonfinite constants here. The reciprocal of positive infinity is zero.
 ;; $tree -- Subtree to check for a logarithm of a quotient or product.
-;; Returns: The classic sum, negative logarithm or FP_INFINITE code 1 for log(0/x).
+;; Returns: The classic sum, negative logarithm or negative infinity for log(0/x).
 ;; Example -- (c_log (c_mul (c_exp x) y)) -> (c_add (c_log (c_mul y)) x)
 (= (reduceLogDivTimes $tree)
    (case $tree
@@ -93,7 +93,7 @@
                    (if (== $rest ()) $xs
                        (cons (mkTree (mkNode c_log) ((mkTree (mkNode c_mul) $rest))) $xs))))))
           (((mkTree (mkNode c_div) ($num $den)))
-           (if (isLeafValue $num 0) (continLeafTree 1.0)
+           (if (isLeafValue $num 0) (continLeafTree (py-call (float -inf)))
                (if (isContinConstant $num)
                    (let $scale (continLeafTree (py-call (operator.truediv 1.0 (leafValue $num))))
                      (mkTree (mkNode c_mul)

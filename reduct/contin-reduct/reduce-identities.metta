@@ -26,33 +26,35 @@
         $tree))
       ($other $tree))))
 
-;; Remove additive zeros. Classic assigns FP_NAN as numeric 0 (contin_rules.cc:37–60).
-;; $tree -- Subtree to check for a sum with zero or nonfinite addends.
-;; Returns: Zero for a nonfinite addend or empty sum, otherwise the remaining sum.
-;; Example -- (c_add x 0 y) -> (c_add x y)
+;; Classic f88ccd327 assigns FP_NAN and FP_INFINITE as numbers here.
+;; Propagate the arithmetic values instead. Opposite infinities sum to NaN.
+;; $tree -- Candidate sum. Remove zeros and return zero for an empty sum.
 (= (reducePlusZero $tree)
    (case $tree
      (((mkTree (mkNode c_add) $children)
-       (let $kept (removeIdentities c_add $children)
-         (if (or (== $kept ()) (!= (filter-atom $kept $term (isNonFiniteLeaf $term)) ()))
-             (continLeafTree 0.0)
-             (mkTree (mkNode c_add) $kept))))
+       (let* (($kept (removeIdentities c_add $children))
+              ($nonfinite (filter-atom $kept $term (isNonFiniteLeaf $term))))
+         (if (== $kept ()) (continLeafTree 0.0)
+             (if (== $nonfinite ()) (mkTree (mkNode c_add) $kept)
+                 (continLeafTree (foldl-atom $nonfinite 0.0 $sum $term
+                                   (py-call (operator.add $sum (leafValue $term)))))))))
       ($other $tree))))
 
-;; Stop at the first zero or nonfinite factor (contin_rules.cc:64–89).
-;; $tree -- Subtree to check for a product with zero, unit or nonfinite factors.
-;; Returns: The classic replacement leaf, the identity or the remaining product.
-;; Example -- (c_mul x 1 0 y) -> 0.0
+;; A leading zero skips later errors. Keep infinite products in operand order
+;; because an earlier input can be zero and the remaining signs can vary.
+;; $tree -- Candidate product. Remove units and return one for an empty product.
 (= (reduceTimesOneZero $tree)
    (case $tree
      (((mkTree (mkNode c_mul) $children)
        (let* (($kept (removeIdentities c_mul $children))
+              ($product (mkTree (mkNode c_mul) $kept))
               ($stop (foldl-atom $kept () $result $factor
                        (if (!= $result ()) $result
-                           (if (isNonFiniteLeaf $factor) (continLeafTree 1.0)
+                           (if (isNonFiniteLeaf $factor)
+                               (if (isnan-math (leafValue $factor)) $factor $product)
                                (if (isLeafValue $factor 0) (continLeafTree 0.0) ()))))))
          (if (!= $stop ()) $stop
-             (if (== $kept ()) (continLeafTree 1.0) (mkTree (mkNode c_mul) $kept)))))
+             (if (== $kept ()) (continLeafTree 1.0) $product))))
       ($other $tree))))
 
 ;; Splice the children of each matching associative node at its current position.

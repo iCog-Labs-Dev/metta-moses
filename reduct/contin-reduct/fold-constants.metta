@@ -27,8 +27,12 @@
 ;; Returns: The overflow leaf or the original expression for an invalid domain.
 ;; Example -- (c_log 0) -> -inf
 (= (foldOverflow $tree $args)
-   (let $nonfinite (filter-atom $args $arg (isNonFiniteLeaf $arg))
-     (if (!= $nonfinite ()) (car-atom $nonfinite)
+   ;; A nonfinite literal fails validation before its parent runs. Preserve
+   ;; arithmetic for sums, products and sine instead of copying the first error.
+   (let* (((mkTree (mkNode $op) $children) $tree)
+          ($nonfinite (filter-atom $args $arg (isNonFiniteLeaf $arg))))
+     (if (and (!= $nonfinite ()) (not (List.contains $op (quote (c_add c_mul c_sin)))))
+         (car-atom $nonfinite)
          (case $tree
            (((mkTree (mkNode c_add) $terms)
              (continLeafTree (foldl-atom $terms 0.0 $sum $term (py-call (operator.add $sum (leafValue $term))))))
@@ -40,6 +44,7 @@
                    (let $sign (* (py-call (math.copysign 1.0 $n)) (py-call (math.copysign 1.0 (leafValue $den))))
                      (continLeafTree (py-call (math.copysign (py-call (float inf)) $sign))))
                    (continLeafTree (py-call (operator.truediv $n (leafValue $den)))))))
+            ((mkTree (mkNode c_sin) ($arg)) (continLeafTree (c_sin ((leafValue $arg)))))
             ((mkTree (mkNode c_exp) ($arg)) (continLeafTree (py-call (float inf))))
             ((mkTree (mkNode c_log) ($arg)) (if (isLeafValue $arg 0) (continLeafTree (py-call (float -inf))) $tree))
             ($other $tree))))))
@@ -65,12 +70,19 @@
           ($constants (filter-atom $partitioned $child (isContinConstant $child)))
           ($count (List.length $constants))
           ($tree (mkTree (mkNode $operator) $partitioned)))
-     (if (or (> $count 1) (and (== $count 1) (hasOneAtom $partitioned)))
-         (let* (($folded (foldConstantNode (mkTree (mkNode $operator) $constants)))
-                ($others (List.drop $count $partitioned)))
-           (if (== $others ()) $folded
-               (mkTree (mkNode $operator) (List.concat $others ($folded)))))
-         $tree)))
+     ;; Keep symbolic products in their original order when a factor is
+     ;; nonfinite. A zero input can skip a later factor.
+     (if (and (== $operator c_mul) (and (< $count (size-atom $children))
+                                       (any (List.map isNonFiniteLeaf $constants))))
+         (mkTree (mkNode c_mul) $children)
+         (if (or (> $count 1) (and (== $count 1) (hasOneAtom $partitioned)))
+             (let* (($folded (foldConstantNode (mkTree (mkNode $operator) $constants)))
+                    ($others (List.drop $count $partitioned)))
+               (if (== $others ()) $folded
+                   (if (and (== $operator c_mul) (isNonFiniteLeaf $folded))
+                       (mkTree (mkNode c_mul) $children)
+                       (mkTree (mkNode $operator) (List.concat $others ($folded))))))
+             $tree))))
 
 ;; Move numeric leaves to the front using the classic two-ended partition.
 ;; $children -- Remaining operands.
