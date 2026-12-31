@@ -83,5 +83,8 @@
 (= (reorderCommutative $labels (mkTree (mkNode $op) $children))
    (mkTree (mkNode $op)
      (if (List.contains $op (quote (c_add c_mul)))
-         (orderOperands $children $labels)
+         ;; Sorting a nonfinite factor before zero changes short-circuit evaluation.
+         (if (and (== $op c_mul) (any (List.map isNonFiniteLeaf $children)))
+             $children
+             (orderOperands $children $labels))
          $children)))
