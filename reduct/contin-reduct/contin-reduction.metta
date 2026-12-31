@@ -21,7 +21,7 @@
    (if (isContinTreeWellFormed $tree)
        (if (if (areContinLabelsValid $labels ()) (hasDeclaredInputs $tree $labels) False)
            (continReduction $tree (continReductionRules $labels $division (param ignoreOps)))
-           (mkCEvalError "InvalidClassicContinLabels"))
+           (mkCEvalError "InvalidContinLabels"))
        (mkCEvalError "InvalidMaterializedTree")))
 
 ;; Select the numeric passes once per tree. Keep the order from contin_reduction.cc:74–117.

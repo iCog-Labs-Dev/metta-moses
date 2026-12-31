@@ -150,7 +150,7 @@
 !(assertEqual (continReduce (arithmeticTestTree (quote (c_add x y))) (y x))
               (arithmeticTestTree (quote (c_add y x))))
 !(assertEqual (continReduce malformed ()) (mkCEvalError "InvalidMaterializedTree"))
-!(assertEqual (continReduce (continLeafTree 1) (x x)) (mkCEvalError "InvalidClassicContinLabels"))
+!(assertEqual (continReduce (continLeafTree 1) (x x)) (mkCEvalError "InvalidContinLabels"))
 
 ;; Folding the numeric factors yields an identity. Another pass collapses its product.
 !(assertEqual (arithmeticTestReduce (quote (c_add x (c_mul 0.5 2 y)))) (arithmeticTestTree (quote (c_add x y))))
@@ -190,7 +190,7 @@
 
 ;; Undeclared labels once shared the ordering key -1 and merged a*x+b*y into a*(x+y).
 !(assertEqual (arithmeticTestReduce (quote (c_add (c_mul a x) (c_mul b y))))
-              (mkCEvalError "InvalidClassicContinLabels"))
+              (mkCEvalError "InvalidContinLabels"))
 
 ;; Classic inversion, fraction cancellation and product rules (contin_rules.cc:503-702).
 !(assertEqual (arithmeticTestReduce (quote (c_div x 2)))
