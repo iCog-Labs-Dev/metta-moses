@@ -212,9 +212,8 @@
 
 ;; Raw fitness is tracked independently from the penalized center score.
 (= (bestRawScore $scoredInstances)
-   (foldl-atom $scoredInstances () $bestRaw $scoredInst
-     (let* (((mkSInst (mkPair $inst $score)) $scoredInst)
-            ($raw (getScore $score)))
+   (foldl-atom $scoredInstances () $bestRaw (mkSInst (mkPair $inst $score))
+     (let $raw (getScore $score)
        (if (== $bestRaw ()) $raw (if (betterScore $raw 0 $bestRaw 0) $raw $bestRaw)))))
 
 ;; Project the raw-best score directly from a deme's attached scored rows.

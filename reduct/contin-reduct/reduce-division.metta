@@ -34,11 +34,10 @@
    (case $denominator
      (((mkTree (mkNode c_mul) $factors)
        (let* ((($divisor $reversed)
-               (foldl-atom $factors (1.0 ()) $state $factor
-                 (let ($product $others) $state
-                   (if (isContinConstant $factor)
-                       ((py-call (operator.mul $product (leafValue $factor))) $others)
-                       ($product (cons $factor $others))))))
+               (foldl-atom $factors (1.0 ()) ($product $others) $factor
+                 (if (isContinConstant $factor)
+                     ((py-call (operator.mul $product (leafValue $factor))) $others)
+                     ($product (cons $factor $others)))))
               ($remaining (reverse $reversed)))
          (if (== $divisor 1.0)
              (let $den (if (== $remaining ()) (continLeafTree 1.0) (mkTree (mkNode c_mul) $remaining))

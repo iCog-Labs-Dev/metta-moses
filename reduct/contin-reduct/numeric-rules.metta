@@ -15,12 +15,11 @@
 ;; Returns: The extracted arguments and untouched operands.
 ;; Example -- With c_exp, ((c_exp x) y (c_exp z)) -> ((x z) (y)).
 (= (splitUnary $op $terms)
-   (foldl-atom (reverse $terms) (() ()) $parts $term
-     (let ($args $others) $parts
-       (case $term
-         (((mkTree (mkNode $head) ($arg))
-           (if (== $head $op) ((cons $arg $args) $others) ($args (cons $term $others))))
-          ($other ($args (cons $term $others))))))))
+   (foldl-atom (reverse $terms) (() ()) ($args $others) $term
+     (case $term
+       (((mkTree (mkNode $head) ($arg))
+         (if (== $head $op) ((cons $arg $args) $others) ($args (cons $term $others))))
+        ($other ($args (cons $term $others)))))))
 
 ;; Classic repeatedly inserts each new operand after the same first child.
 ;; $terms -- Operands in encounter order.
@@ -158,9 +157,8 @@
 ;; Returns: The arguments of negative logs and the remaining addends.
 ;; Example -- (x (c_mul -1 (c_log y)) z) -> ((y) (x z))
 (= (splitNegativeLogs $terms)
-   (foldl-atom (reverse $terms) (() ()) $parts $term
-     (let* ((($negative $rest) $parts)
-            ($keep ($negative (cons $term $rest))))
+   (foldl-atom (reverse $terms) (() ()) ($negative $rest) $term
+     (let $keep ($negative (cons $term $rest))
        (case $term
          (((mkTree (mkNode c_mul) ($a $b))
            (case (splitUnary c_log ($a $b))
