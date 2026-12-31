@@ -127,7 +127,7 @@
 ;; Returns: The expanded sum with its bias last, or a validation error.
 (= (continCanonize $tree $labels)
    (if (not (areContinLabelsValid $labels ()))
-       (mkCEvalError "InvalidClassicContinLabels")
+       (mkCEvalError "InvalidContinLabels")
        (if (not (isContinExemplar $tree $labels))
            (mkCEvalError "InvalidTree")
            (let* (($ignored (continIgnoreOps))
