@@ -286,6 +286,18 @@
 !(assertEqual (arithmeticTestReduce (quote (c_div (c_mul x x) (c_mul x x))))
               (arithmeticTestTree (quote 1.0)))
 
+;; Odd symmetry is a TODO in classic contin_rules.cc:963-964.
+!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_mul -1 x)))))
+              (arithmeticTestTree (quote (c_mul -1.0 (c_sin x)))))
+!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_mul y -1.0 x)))))
+              (arithmeticTestTree (quote (c_mul -1.0 (c_sin (c_mul y x))))))
+!(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin (c_mul -2 x)))))
+              (arithmeticTestTree (quote (c_sin (c_mul -2 x)))))
+!(assertEqual (arithmeticTestReduce (quote (c_sin (c_mul x -1.0))))
+              (arithmeticTestTree (quote (c_mul -1.0 (c_sin x)))))
+!(assertEqual (arithmeticTestReduce (quote (c_add (c_sin x) (c_sin (c_mul -1 x)))))
+              (continLeafTree 0.0))
+
 ;; Measured with MOSES f88ccd327 and CogUtil f8c209b49. Check individual rule outputs before cleanup.
 ;; Combine the sine constants before the signed remainder. Keep the position of the first constant.
 !(assertEqual (reduceSin (arithmeticTestTree (quote (c_sin 7))))
@@ -581,6 +593,8 @@
 
 ;; Classic gates reduce_exp_log on sin and log, even when exp is ignored.
 !(set-param ignoreOps (quote (c_sin)))
+!(assertEqual (arithmeticTestReduce (quote (c_sin (c_mul -1.0 x))))
+              (arithmeticTestTree (quote (c_sin (c_mul -1.0 x)))))
 !(assertEqual (arithmeticTestReduce (quote (c_sin (c_add 6.283185307179586 x))))
               (arithmeticTestTree (quote (c_sin (c_add 6.283185307179586 x)))))
 !(assertEqual (arithmeticTestReduce (quote (c_exp (c_log x)))) (arithmeticTestTree (quote (c_exp (c_log x)))))

@@ -51,15 +51,21 @@
          (- (py-call (math.fmod (+ $phase $pi) (* 2.0 $pi))) $pi)
          $phase)))
 
-;; Combine phase constants at the first constant position (contin_rules.cc:965–1006).
-;; $tree -- Subtree to check for a sine with a constant phase term.
-;; Returns: The sine with its reduced phase, or NaN for a nonfinite phase.
+;; Normalize the phase and implement the odd-symmetry TODO in classic f88ccd327, contin_rules.cc:963-1006.
+;; $tree -- Sine subtree to check for a constant phase or an explicit -1 factor.
+;; Returns: The reduced sine, its negation or NaN for a nonfinite phase.
+;; Example -- (c_sin (c_mul -1 x)) -> (c_mul -1.0 (c_sin x))
 ;; Example -- (c_sin (c_add 3 x -3)) -> (c_sin (c_add 0.0 x))
 (= (reduceSin $tree)
    (case $tree
      (((mkTree (mkNode c_sin) $args)
        (case $args
-         ((($arg)
+         ((((mkTree (mkNode c_mul) $factors))
+           (let $index (List.index (map-atom $factors $factor (isLeafValue $factor -1)) True)
+             (if (< $index 0) $tree
+                 (let $inner (groupOperands c_mul (List.removeAtIdx $factors $index))
+                   (mkTree (mkNode c_mul) ((continLeafTree -1.0) (mkTree (mkNode c_sin) ($inner))))))))
+          (($arg)
            (let* ((($terms $isSum) (case $arg (((mkTree (mkNode c_add) $xs) ($xs True)) ($other ($args False)))))
                   ($constants (filter-atom $terms $term (isContinConstant $term))))
              (if (== $constants ()) (mkTree (mkNode c_sin) $args)
