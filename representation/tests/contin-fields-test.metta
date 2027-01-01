@@ -4,10 +4,16 @@
 !(import! &self ../../utilities/general-helpers)
 !(import! &self ../../utilities/list-methods)
 !(import! &self ../knob-representation)
+!(import! &self ../../utilities/tree)
+!(import! &self ../../scoring/fitness)
+!(import! &self ../../scoring/boolean-ops)
 !(import! &self ../../scoring/contin-ops)
 !(import! &self ../contin-stepper)
 !(import! &self ../add-logical-knobs)
 !(import! &self ../build-contin)
+!(import! &self ../../reduct/contin-reduct/contin-helpers)
+!(import! &self ../../reduct/contin-reduct/numeric-rules)
+!(import! &self ../contin-canonize)
 !(import! &self ../build-knobs)
 !(import! &self ../representation)
 !(import! &self ../create-representation)
@@ -171,7 +177,9 @@
           ($reps (createRepresentation contin 2 (affine) (mkITable () (x target)) None False () None ()))
           ($_restore (set-param continDepth $previous)))
      $reps)
-   ((rep2) (rep2)))
+   ;; build_knobs.cc expands the exemplar once before assigning the shared layout.
+   (let $expanded (testContinRep (continCanonize (affine) (x)) 1.0 2.0 2)
+     ($expanded $expanded)))
 
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0))) (mkCEvalError "InvalidInstance"))
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0 0 0))) (mkCEvalError "InvalidInstance"))
@@ -204,4 +212,4 @@
 !(assertEqual (getCandidate (rep2) (mkInst (0 0 0 9))) (mkCEvalError "InvalidInstance"))
 ;; A constant needs no input labels.
 !(assertEqual (createRepresentation contin 1 (leaf 1) (mkITable ((1)) (target)) None False () None ())
-              ((testContinRep (leaf 1))))
+              ((testContinRep (continCanonize (leaf 1) ()))))

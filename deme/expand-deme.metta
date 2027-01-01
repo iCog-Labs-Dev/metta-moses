@@ -20,7 +20,7 @@
      (case $context
        (((mkActionCtx $nTrials $cpxRatio $targetScore) (createDeme $nDeme $demeIds $tree (param actions) (param perceptions)))
         ((mkContinCtx $table $loss $coefficient)
-         (createDeme contin $nDeme $demeIds $tree $table None False () None))
+         (createDeme contin $nDeme $demeIds $tree (prepareContinTable $table) None False () None))
         (($prune $fsAlgo $truthTableBScore $itable) (createDeme boolean $nDeme $demeIds $tree $itable $fsAlgo $prune () (param fsScorerType)))))))
 
 (= (createSelectedDemes $exemplar $nExpansion $nDeme (mkActionCtx $nTrials $cpxRatio))

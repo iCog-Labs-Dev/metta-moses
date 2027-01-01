@@ -1,6 +1,8 @@
-;; Use the shared constructor with the test's search settings, then restore the defaults.
+;; Assign knobs to an already expanded fixture with the test's search settings, then restore the defaults.
 (= (testContinRep $tree)
-   (representation contin $tree (x) True ()))
+   (case (buildContinKnobs $tree)
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      (($built $map) (mkRep (mkKbMap $map) $built)))))
 
 (= (testContinRep $tree $step $exp $depth)
    (let* (($oldStep (param continStepSize))

@@ -117,7 +117,6 @@
 !(import! &self representation/build-action)
 !(import! &self representation/contin-stepper)
 !(import! &self representation/build-contin)
-!(import! &self representation/build-knobs)
 !(import! &self representation/instance)
 
 ;; Continuous candidate reduction and scoring share the column evaluator.
@@ -133,6 +132,8 @@
 !(import! &self reduct/contin-reduct/contin-reduction)
 !(import! &self representation/candidate)
 !(import! &self scoring/contin-score)
+!(import! &self representation/contin-canonize)
+!(import! &self representation/build-knobs)
 
 ;; ---- Action fitness packages ----
 ;; ttt-action-registration DEFINES the tic-tac-toe fitness functions

@@ -38,6 +38,15 @@
 
 ;; A numeric leaf owns one contiguous slice of raw settings.
 (= (buildKnobs contin $tree $map $labels $disabled $ignoreOps)
+   (case $labels
+     (((mkCEvalError $reason) $labels)
+      ($inputs
+       (case (continCanonize $tree $inputs)
+         (((mkCEvalError $reason) (mkCEvalError $reason))
+          ($expanded (buildContinKnobs $expanded))))))))
+
+;; Assign offsets only after canonicalization has inserted all coefficients.
+(= (buildContinKnobs $tree)
    (let* (($step (param continStepSize))
           ($exp (param continExpansion))
           ($depth (param continDepth)))

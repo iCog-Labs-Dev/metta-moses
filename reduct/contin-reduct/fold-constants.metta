@@ -66,46 +66,19 @@
 ;; Returns: The reordered tree with the folded constant at the end.
 ;; Example -- (c_add 2 x 3) -> (c_add x 5.0)
 (= (foldAssociativeConstants $operator $children)
-   (let* (($partitioned (partitionNumericLeaves $children))
-          ($constants (filter-atom $partitioned $child (isContinConstant $child)))
+   (let* ((($constants $others) (partitionOperands isContinConstant $children))
           ($count (List.length $constants))
-          ($tree (mkTree (mkNode $operator) $partitioned)))
-     ;; Keep symbolic products in their original order when a factor is
-     ;; nonfinite. A zero input can skip a later factor.
-     (if (and (== $operator c_mul) (and (< $count (size-atom $children))
-                                       (any (List.map isNonFiniteLeaf $constants))))
-         (mkTree (mkNode c_mul) $children)
-         (if (or (> $count 1) (and (== $count 1) (hasOneAtom $partitioned)))
-             (let* (($folded (foldConstantNode (mkTree (mkNode $operator) $constants)))
-                    ($others (List.drop $count $partitioned)))
-               (if (== $others ()) $folded
-                   (if (and (== $operator c_mul) (isNonFiniteLeaf $folded))
-                       (mkTree (mkNode c_mul) $children)
+          ($symbolicProduct (and (== $operator c_mul) (!= $others ()))))
+     ;; Keep the original order when a zero input can skip a nonfinite factor.
+     (if (and $symbolicProduct (any (List.map isNonFiniteLeaf $constants)))
+         (mkTree (mkNode $operator) $children)
+         (if (or (> $count 1) (and (== $count 1) (hasOneAtom $children)))
+             (let $folded (foldConstantNode (mkTree (mkNode $operator) $constants))
+               (if (and $symbolicProduct (isNonFiniteLeaf $folded))
+                   (mkTree (mkNode $operator) $children)
+                   (if (== $others ()) $folded
                        (mkTree (mkNode $operator) (List.concat $others ($folded))))))
-             $tree))))
-
-;; Move numeric leaves to the front using the classic two-ended partition.
-;; $children -- Remaining operands.
-;; Returns: Constants followed by symbolic operands in CogUtil partition order.
-(= (partitionNumericLeaves $children)
-   (case $children
-     ((() ())
-      ((cons $first $rest)
-       (if (isContinConstant $first) (cons $first (partitionNumericLeaves $rest))
-           (partitionNumericLeavesFromEnd $first (reverse $rest) ()))))))
-
-;; Swap the first nonconstant with the last constant that has yet to move.
-;; $first -- First nonconstant operand.
-;; $reversed -- Unprocessed operands in reverse order.
-;; $suffix -- Nonconstant operands already placed at the end.
-;; Returns: The partition after swapping the next constant into the first position.
-(= (partitionNumericLeavesFromEnd $first $reversed $suffix)
-   (case $reversed
-     ((() (cons $first $suffix))
-      ((cons $last $rest)
-       (if (isContinConstant $last)
-           (List.concat (cons $last (partitionNumericLeaves (reverse $rest))) (cons $first $suffix))
-           (partitionNumericLeavesFromEnd $first $rest (cons $last $suffix)))))))
+             (mkTree (mkNode $operator) (List.concat $constants $others))))))
 
 ;; Combine constants in sums and products even when some operands are symbolic.
 (= (evalConstants $tree)
