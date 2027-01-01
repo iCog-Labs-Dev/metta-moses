@@ -16,9 +16,12 @@
           ($tree (getExemplarTree $exemplar))
           ($demeIds (createDemeIds $nExpansion $nDeme))
          )
+     ;; A label can represent either domain. Use the scoring context to choose the knob builder.
      (case $context
        (((mkActionCtx $nTrials $cpxRatio $targetScore) (createDeme $nDeme $demeIds $tree (param actions) (param perceptions)))
-        (($prune $fsAlgo $truthTableBScore $itable) (createDeme $nDeme $demeIds $tree $itable $fsAlgo $prune () (param fsScorerType)))))))
+        ((mkContinCtx $table $loss $coefficient)
+         (createDeme contin $nDeme $demeIds $tree $table None False () None))
+        (($prune $fsAlgo $truthTableBScore $itable) (createDeme boolean $nDeme $demeIds $tree $itable $fsAlgo $prune () (param fsScorerType)))))))
 
 (= (createSelectedDemes $exemplar $nExpansion $nDeme (mkActionCtx $nTrials $cpxRatio))
    (createSelectedDemes $exemplar $nExpansion $nDeme
@@ -46,13 +49,14 @@
 ;; The run starts with no counted scorer calls: seed setup is not charged.
 (= (initialEvaluationCount $context) 0)
 
-;; Tree materialization is keyed by deme ID and instance. Boolean subtree
-;; scores are additionally keyed only by expression, so a new table run must
-;; clear that domain cache before scoring starts.
+;; Clear materialized trees and table-specific columns before the first generation.
+;; $context -- Scoring context for the new run.
+;; Returns: The reset result, which runMoses ignores.
 (= (resetDomainRunCaches $context)
    (let $_trees (clearSpace &treeSpace)
      (case $context
-       ((($prune $fsAlgo $truthTableBScore (mkITable $rows $labels)) (resetSubtreeCache))
+       (((mkContinCtx $table $loss $coefficient) (resetContinSubtreeCache))
+        (($prune $fsAlgo $truthTableBScore (mkITable $rows $labels)) (resetSubtreeCache))
         ($other True)))))
 
 (= (createInitialInstance $dscMp)
@@ -127,8 +131,8 @@
          )
      (expandDemesCounted $demes $optimizerContext $optimize $remainingBudget)))
 
-;; Diagnostics materialize each candidate once before treeSpace is cleared.
-(= (diagnosticDemeTrees $demes)
+;; Count the same reduced trees that the score cache and merge use.
+(= (diagnosticDemeTrees $demes $context)
    (List.flatten
      (map-atom $demes $demeSpace
        (let* (
@@ -137,7 +141,7 @@
               ($instances (getDemeInstances $demeSpace))
              )
          (map-atom $instances $scoredInst
-           (getCandidate $rep $demeId (getInst $scoredInst)))))))
+           (getCandidate $rep $demeId (getInst $scoredInst) $context))))))
 
 ;; Breaks raw-score ties by lower complexity; an exact tie retains the earlier candidate.
 (= (betterRawExemplar () $candidate) $candidate)
@@ -168,9 +172,9 @@
 ;; archive, raw-score, and penalized-score information.
 (= (printGenerationDiagnostics
       $remainingGen $nExpansion $selectedExemplar $selectedVisitCount
-      $optimizedDemes $updatedMetaPop ($bestRaw $bestPenalized)
+      $optimizedDemes $mergeContext $updatedMetaPop ($bestRaw $bestPenalized)
       $actualEvaluations $cumulativeEvaluations)
-   (let $candidateTrees (diagnosticDemeTrees $optimizedDemes)
+   (let $candidateTrees (diagnosticDemeTrees $optimizedDemes $mergeContext)
      (println! (GenerationDiagnostics
                  (remaining $remainingGen)
                  (expansion $nExpansion)
@@ -307,7 +311,7 @@
                       (getExemplarPenScore (OS.getByIdx 0 $updatedMetaPop))))
                 ($_diagnostics
                   (if (param diagnostics)
-                      (printGenerationDiagnostics $maxGen $nExpansion $exemplar $selectedVisitCount $optimizedDemes $updatedMetaPop ($bestRaw $bestPenalized) $actualEvaluations $updatedEvaluations)
+                      (printGenerationDiagnostics $maxGen $nExpansion $exemplar $selectedVisitCount $optimizedDemes $mergeContext $updatedMetaPop ($bestRaw $bestPenalized) $actualEvaluations $updatedEvaluations)
                       ()))
                 ($_clear (clearSpace &treeSpace))
                 ($_cut (cut))

@@ -230,31 +230,18 @@
        $cachedScore
        (cachedScoreForTree $tree $rest)))
 
-;; Action candidate reconstruction uses the representation helper directly.
-;; The public getCandidate wrapper also consults treeSpace, which is cleared
-;; between lifecycle stages and can leave this counted path unresolved.
-(= (materializeCandidateForContext $rep $id $inst
-                                 (mkActionScoreContext $complexityRatio $nTrials))
-   (getCandidateHelper $inst (getRepTree $rep)))
-(= (materializeCandidateForContext $rep $id $inst
-                                   (mkActionCtx $nTrials $complexityRatio $targetScore))
-   (getCandidateHelper $inst (getRepTree $rep)))
-(= (materializeCandidateForContext $rep $id $inst $context)
-   (case $context
-     (($other (getCandidate $rep $id $inst)))))
-
 ;; Score a materialized program without reconstructing it through the
 ;; representation-specific scorer.
-(= (scoreMaterializedTree $tree
+(= (getCscore $tree
                           ((mkITable $rows $labels) $complexityRatio))
    (getCscore (mkITable $rows $labels) $tree
               $complexityRatio &bscoreCache))
 ;; The action arm receives a tagged packed payload from the optimizer. A
 ;; numeric-headed tuple is interpreted as a partial application by PeTTa.
-(= (scoreMaterializedTree $tree (mkActionScoreContext $complexityRatio $nTrials))
+(= (getCscore $tree (mkActionScoreContext $complexityRatio $nTrials))
    (getActionCscore $tree (mkActionCtx $nTrials)
                     $complexityRatio &actionScoreCache))
-(= (scoreMaterializedTree $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
+(= (getCscore $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
    (getActionCscore $tree (mkActionCtx $nTrials)
                     $complexityRatio &actionScoreCache))
 
@@ -274,7 +261,7 @@
             $cache
             (let* (
                    ($tree
-                     (materializeCandidateForContext
+                     (getCandidate
                        $rep $id $inst $context))
                    ($_global
                      (cacheCandidateScore $context $tree $score))
@@ -295,7 +282,7 @@
    (if (scoreNeedsEvaluation $score)
        (let* (
               ($tree
-                (materializeCandidateForContext
+                (getCandidate
                   $rep $id $inst $context))
               ($batchScore
                 (cachedScoreForTree $tree $treeScoreCache))
@@ -305,7 +292,7 @@
                     $batchScore))
               (($resolvedScore $didEvaluate $updatedCache)
                 (if (== $runScore ())
-                    (let* (($newScore (scoreMaterializedTree $tree $context))
+                    (let* (($newScore (getCscore $tree $context))
                            ($_cached
                              (cacheCandidateScore $context $tree $newScore)))
                       ($newScore

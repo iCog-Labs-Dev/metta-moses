@@ -57,6 +57,12 @@
 ;; (: List.length (-> (List $a) Number))
 (= (List.length $xs) (size-atom $xs))
 
+;; Check the input shape before measuring its length.
+;; $values -- Possible list of values.
+;; Returns: The list length or -1 for a non-expression.
+(= (List.checkedLength $values)
+   (if (== (get-metatype $values) Expression) (List.length $values) -1))
+
 ;; Row count of a column-major ITable payload: every column holds one cell per
 ;; row, so the first column's length is the row count. Defined here rather than
 ;; beside the Table.* helpers because scoring loads long before

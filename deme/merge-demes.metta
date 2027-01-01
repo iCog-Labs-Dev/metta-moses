@@ -2,41 +2,59 @@
 ;;                 Merge Demes                       ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-;; Removes adjacent duplicate ScoredInstances from a sorted list, keeping up to $topCnd unique instances.
-;; Two neighbours are duplicates when their penalized scores are equal and
-;; their materialized trees are equal.
-;; Params:
-;;    $rep, $id: Representation and deme id, used to materialize trees.
-;;    (List (ScoredInstance Cscore)): Sorted list of scored instances.
-;;    $topCnd: Maximum number of instances to keep.
-;; Return: (List (ScoredInstance Cscore)): List with adjacent duplicates removed, limited by $topCnd.
-;; (: removeDupInsts (-> Representation DemeId (List (ScoredInstance Cscore)) Number (List (ScoredInstance Cscore))))
-(= (removeDupInsts $rep $id () $topCnd) ())
-(= (removeDupInsts $rep $id (cons (mkSInst $x) $tail) $topCnd)
-   (if (== $tail ())
-       (if (> $topCnd 0) (cons (mkSInst $x) ()) ())
-       (let* (
-              (($next $rest) (decons-atom $tail))
-              ((mkSInst $y) $next)
-              ;; PeTTa does not reliably reduce Pair.second when it is nested
-              ;; directly inside another user-defined call.  Destructure both
-              ;; pairs once so score comparison and materialization receive
-              ;; concrete values instead of literal Pair.second expressions.
-              ((mkPair $xInst $xScore) $x)
-              ((mkPair $yInst $yScore) $y)
-              ($lengthOfTail (List.length $tail))
-             )
-         (if (> $topCnd 0)
-             (if (isApproxEq (getPenScore $xScore) (getPenScore $yScore))
-                 (let* (
-                        ($tr1 (getCandidate $rep $id $xInst))
-                        ($tr2 (getCandidate $rep $id $yInst))
-                       )
-                   (if (== $tr1 $tr2)
-                       (removeDupInsts $rep $id (cons (mkSInst $x) $rest) (min-atom ($topCnd $lengthOfTail)))
-                       (cons (mkSInst $x) (removeDupInsts $rep $id (cons (mkSInst $y) $rest) (- $topCnd 1)))))
-                 (cons (mkSInst $x) (removeDupInsts $rep $id (cons (mkSInst $y) $rest) (- $topCnd 1))))
-             ()))) )
+;; Compare adjacent instances without a regression context.
+;; $rep -- Representation for this deme.
+;; $id -- Deme identifier.
+;; $instances -- Instances sorted by penalized score.
+;; $limit -- Maximum number of distinct neighbors to retain.
+;; Returns: The first instance of each adjacent group, up to the limit.
+(= (removeDupInsts $rep $id $instances $limit)
+   (removeDupInsts $rep $id $instances $limit ()))
+
+;; Action programs can match across score groups. Compare their reduced forms.
+(= (isActionMerge $context)
+   (case $context
+     (((mkActionCtx $trials) True)
+      ((mkActionCtx $trials $ratio $target) True)
+      ($other False))))
+
+(= (removeDupInsts $rep $id $instances $limit $context)
+   (if (isActionMerge $context)
+       (uniqueActionInstances $rep $id $instances $limit $context ())
+       (uniqueAdjacentInstances $rep $id $instances $limit $context)))
+
+;; Equivalent action programs can have different penalties. Keep the first
+;; occurrence in score order, even when another program separates the two.
+(= (uniqueActionInstances $rep $id $instances $limit $context $seen)
+   (if (or (<= $limit 0) (== $instances ())) ()
+       (let* ((($first $rest) (decons-atom $instances))
+              ($tree (getCandidate $rep $id (getInst $first) $context)))
+         (if (List.contains $tree $seen)
+             (uniqueActionInstances $rep $id $rest $limit $context $seen)
+             (cons $first (uniqueActionInstances $rep $id $rest (- $limit 1) $context (cons $tree $seen)))))))
+
+(= (uniqueAdjacentInstances $rep $id $instances $limit $context)
+   (if (<= $limit 0)
+       ()
+       (case $instances
+         (((cons $first (cons $next $rest))
+           (if (== $limit 1)
+               ($first)
+               (let* (($left (getPenScore (getSInstScore $first)))
+                      ($right (getPenScore (getSInstScore $next)))
+                      ;; SWI-Prolog cannot subtract infinities in isApproxEq.
+                      ($tied (if (and (isFiniteNumber $left) (isFiniteNumber $right))
+                                 (isApproxEq $left $right)
+                                 False))
+                      ($duplicate
+                        (if $tied
+                            (== (getCandidate $rep $id (getInst $first) $context)
+                                (getCandidate $rep $id (getInst $next) $context))
+                            False)))
+                 (if $duplicate
+                     (uniqueAdjacentInstances $rep $id (cons $first $rest) $limit $context)
+                     (cons $first (uniqueAdjacentInstances $rep $id (cons $next $rest) (- $limit 1) $context))))))
+          ($short $instances)))))
 
 ;; Extracts up to (param maxCandPerDeme) unique ScoredInstances from a sorted
 ;; InstanceSet, limited by (param nEval).
@@ -45,7 +63,16 @@
 ;;   (InstanceSet Cscore): Sorted set of scored instances.
 ;; Return: (List (ScoredInstance Cscore)): List of unique top-scoring instances.
 ;; (: keepTopUniqueCandidates (-> Representation DemeId (InstanceSet Cscore) (List (ScoredInstance Cscore))))
-(= (keepTopUniqueCandidates $rep $id (mkSInstSet $sortedSInstList))
+(= (keepTopUniqueCandidates $rep $id $sorted)
+   (keepTopUniqueCandidates $rep $id $sorted ()))
+
+;; Apply the evaluation and candidate limits to distinct neighbors.
+;; $rep -- Representation for this deme.
+;; $id -- Deme identifier.
+;; $sortedSInstList -- Instances sorted by penalized score.
+;; $context -- Scoring context for candidate reconstruction.
+;; Returns: The top instances after adjacent duplicate removal.
+(= (keepTopUniqueCandidates $rep $id (mkSInstSet $sortedSInstList) $context)
  (let*
  (
     ($nEval            (param nEval))
@@ -61,7 +88,8 @@
            (println! (Keep $uTopCnd Unique instances from
                            (List.length $sortedSInstList)))
            ()))
-    ($uniqueTopCandidates (removeDupInsts $rep $id $sortedSInstList $uTopCnd))
+    ;; Only remove adjacent ties here. The pool size controls score trimming.
+    ($uniqueTopCandidates (uniqueAdjacentInstances $rep $id $sortedSInstList $uTopCnd $context))
  )
  $uniqueTopCandidates
  ))
@@ -108,6 +136,15 @@
        ($filteredSInstList (filterDemeByScore $sInstList (- $demeSize 1) $botSc)))
        $filteredSInstList))))
 
+;; Trim by score before comparing nonadjacent actions. Otherwise duplicate
+;; removal can take the pool below minPoolSize and disable score trimming.
+(= (trimDemeForMerge $rep $id $instances $context $metapop)
+   (let $trimmed (trimDownDeme $instances)
+     (if (isActionMerge $context)
+         (uniqueActionInstances $rep $id $trimmed (List.length $trimmed) $context
+           (map-atom $metapop $ex (cleanActionTree (getExemplarTree $ex))))
+         $trimmed)))
+
 ;; Find the strongest raw result before merge's penalized-score filters.
 ;; C++ `_best_candidates` breaks a raw-score tie by lower complexity; an exact
 ;; raw/complexity tie keeps the first evaluated instance in this single-result
@@ -143,16 +180,15 @@
     (
         ($cscore (getSInstScore $si))
         ($inst (getInst $si))
-        ($tree
-          (case $scoringContext
-            (((mkActionCtx $nTrials $complexityRatio $targetScore)
-              (getCandidateHelper $inst (getRepTree $rep)))
-             ($other (getCandidate $rep $demeId $inst)))))
+        ;; Keep the action layout for expansion. Score its reduced form.
+        ($tree (case $scoringContext
+                 (((mkActionCtx $n $ratio $target) (getCandidateHelper $inst (getRepTree $rep)))
+                  ($other (getCandidate $rep $demeId $inst $scoringContext)))))
         ($bscore (case $scoringContext
                     (((mkITable $rows $labels) (scoreTree $scoringContext $tree &bscoreCache))
                      ;; Action arm: tagged (mkActionCtx ...) context, disjoint from
                      ;; the boolean (mkITable ...) arm above.
-                     ((mkActionCtx $nTrials $complexityRatio $targetScore) (scoreActionTree $tree $nTrials &actionScoreCache)))))
+                     ((mkActionCtx $nTrials $complexityRatio $targetScore) (scoreActionTree (cleanActionTree $tree) $nTrials &actionScoreCache)))))
         ($scoredTree (mkExemplar $tree $demeId $cscore $bscore))
     )
 
@@ -277,12 +313,12 @@
                    (println! (Demesize:
                                (List.length (second $sortedSInstList))))
                    ()))
-            ($unqCandidates (keepTopUniqueCandidates $rep $demeId $sortedSInstList))  ;;remove duplicates and limits the size by keeping the top scoring
+            ($unqCandidates (keepTopUniqueCandidates $rep $demeId $sortedSInstList $scoringContext))  ;;remove duplicates and limits the size by keeping the top scoring
             ($_ (if (param diagnostics)
                    (println! (KeptUniqueTopCandidates NewSize:
                                (List.length $unqCandidates)))
                    ()))
-            ($trimmedDeme (trimDownDeme $unqCandidates))  ;; further trims the deme
+            ($trimmedDeme (trimDemeForMerge $rep $demeId $unqCandidates $scoringContext $metapop))  ;; further trims the deme
             ($_ (if (param diagnostics)
                    (println! (TrimmedDownDeme:
                                (List.length $trimmedDeme)))

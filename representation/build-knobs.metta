@@ -30,3 +30,20 @@
           ($finalTree $updatedMMap))
         ;; Not an action root, so the 5-arity action guard does not fire.
         (buildKnobs (mkTree (mkNode $rootOp) $children) $mmp $argLabels True $ignoreOps)))
+
+;; Table problems carry their output type even when the exemplar is a single label.
+(= (buildKnobs boolean $tree $map $labels $disabled $ignoreOps)
+   (let ($built $entries) (buildKnobs $tree $map $labels $disabled $ignoreOps)
+     ($built (mkDscMp $entries))))
+
+;; A numeric leaf owns one contiguous slice of raw settings.
+(= (buildKnobs contin $tree $map $labels $disabled $ignoreOps)
+   (let* (($step (param continStepSize))
+          ($exp (param continExpansion))
+          ($depth (param continDepth)))
+     (if (isContinSpecValid (mkContinSpec 0 $step $exp $depth))
+         (case (buildContin $tree 0 $step $exp $depth)
+           (((mkCEvalError $reason) (mkCEvalError $reason))
+            ((mkContinBuild $built $knobs $end)
+             ($built (mkContinMp (pairKnobWithSpec $knobs))))))
+         (mkCEvalError "InvalidContinSpec"))))

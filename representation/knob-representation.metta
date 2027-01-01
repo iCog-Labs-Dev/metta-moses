@@ -23,6 +23,62 @@
 ;; (: ActionSubtreeKnob Type)
 ;; (: mkASK (-> DiscreteKnob (List (Tree $a)) ActionSubtreeKnob))
 
+;; Classic field_set::contin_spec anchors the all-Stop setting at the mean.
+(: ContinSpec Type)
+(: mkContinSpec (-> Number Number Number Number ContinSpec))
+
+;; Use the configured step, expansion and depth for this constant.
+;; $mean -- Original constant for the all-Stop setting.
+;; Returns: A continuous specification centered on the constant.
+(= (defaultContinSpec $mean)
+   (mkContinSpec $mean (param continStepSize) (param continExpansion) (param continDepth)))
+
+;; Read the value preserved by an all-Stop slice.
+;; $mean -- Original constant for the all-Stop setting.
+;; $step -- Initial step size.
+;; $exp -- Step multiplier before the first reversal.
+;; $depth -- Number of trits per knob.
+;; Returns: The mean.
+(= (getContinMean (mkContinSpec $mean $step $exp $depth)) $mean)
+
+(= (getContinStepSize (mkContinSpec $mean $step $exp $depth)) $step)
+
+(= (getContinExpansion (mkContinSpec $mean $step $exp $depth)) $exp)
+
+(= (getContinDepth (mkContinSpec $mean $step $exp $depth)) $depth)
+
+;; The raw offset distinguishes equal constants at different tree positions.
+(: ContinTreeKnob Type)
+(: mkCTK (-> ContinSpec Number ContinTreeKnob))
+(: ContinMap Type)
+(: mkContinMp (-> (List Atom) ContinMap))
+
+;; Locate the first trit of this knob in the instance.
+;; $spec -- Continuous search parameters.
+;; $start -- First raw index of the knob.
+;; Returns: The zero-based start index.
+(= (getKnobIndex (mkCTK $spec $start)) $start)
+
+;; The builder orders contiguous slices by start index. Stop still reserves the full slice.
+(= (getContinWidth (mkContinMp $entries))
+   (if (== $entries ())
+       0
+       (let ($spec $knob) (index-atom $entries (- (size-atom $entries) 1))
+         (+ (getKnobIndex $knob) (getContinDepth $spec)))))
+
+;; Require finite parameters, a positive step and expansion, and a positive integer depth.
+;; Check numeric types before comparisons because and evaluates both arguments.
+;; $spec -- Continuous search parameters.
+;; Returns: True if all search parameters are valid.
+(= (isContinSpecValid $spec)
+   (case $spec
+     (
+      ((mkContinSpec $mean $step $exp $depth)
+       (if (and (isFiniteNumber $mean) (and (isFiniteNumber $step) (isFiniteNumber $exp)))
+           (and (and (> $step 0) (> $exp 0)) (if (isFiniteInteger $depth) (> $depth 0) False))
+           False))
+      ($bad False))))
+
 ;; Structural action operators are never domain actions.
 ;; The operator list now lives in scoring/action-registry.metta (seeded with
 ;; the identical 14 symbols -- behavior-preserving); delegating to the
@@ -99,13 +155,15 @@
 (= (getKnobMultip (mkLSK $discKnob )) (getKnobMultip $discKnob))
 (= (getKnobMultip (mkASK $discKnob $perms)) (getKnobMultip $discKnob))
 
-;; Calculates the knob Specification of an LSK or ASK
+;; Return the map key for each kind of knob.
 ;; (: getKnobSpec (-> LogicalSubtreeKnob DiscSpec))
 ;; (: getKnobSpec (-> ActionSubtreeKnob DiscSpec))
 (= (getKnobSpec (mkLSK $discKnob))
    (let (mkMultip $multip) (getKnobMultip (mkLSK $discKnob)) (mkDiscSpec $multip)))
 (= (getKnobSpec (mkASK $discKnob $perms))
    (let (mkMultip $multip) (getKnobMultip (mkASK $discKnob $perms)) (mkDiscSpec $multip)))
+
+(= (getKnobSpec (mkCTK $spec $start)) $spec)
 
 (= (allDisallowed $knob)
    (let (mkMultip $effectiveMultip) (getKnobMultip $knob)

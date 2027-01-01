@@ -13,6 +13,12 @@
 !(bind! &rowFunctionCache (new-space))
 !(bind! &rowFunctionCounter (new-state 0))
 
+;; A run shares numeric columns across candidates on one fixed feature table.
+!(bind! &continSubtreeCache (new-space))
+
+;; Standalone tables and bindings must leave the run's columns intact.
+!(bind! &continEvalCache (new-space))
+
 ;; Complete candidate scores are cached separately from Boolean subtree values
 ;; so actual-evaluation accounting can distinguish a new scorer call from reuse
 ;; of an already scored program. The scoring context is part of the key because
@@ -55,3 +61,7 @@
           ($_ (map-atom $rules $rule (remove-atom &self $rule)))
           ($_ (emptySpace &rowFunctionCache)))
      (emptySpace &subtreeCache)))
+
+;; Clear numeric columns before a new run or a direct switch to another feature table.
+;; Returns: The removal results, which callers ignore.
+(= (resetContinSubtreeCache) (emptySpace &continSubtreeCache))

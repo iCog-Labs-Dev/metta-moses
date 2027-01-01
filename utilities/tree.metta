@@ -42,6 +42,32 @@
          $exp)
 )
 
+;; Unwrap discrete knobs here so the leaf converters receive only terminal nodes.
+;; $tree -- Candidate subtree.
+;; $leaf -- Function that converts a terminal tree.
+;; Returns: A wrapped expression or a converted leaf.
+(= (preOrderExp $tree $leaf)
+   (case $tree
+     (((mkTree (mkNode $op) (cons $first $rest))
+       (let $args (childrenExp (cons $first $rest) $leaf)
+         ;; A bare operator would run before the child columns are available.
+         (quote ($op $args))))
+      ((mkKnob $controlled $knob $index)
+       ;; A continuous candidate must have resolved every knob before evaluation.
+       (if (== $leaf continLeaf)
+           (mkCEvalError "InvalidTree")
+           (case $controlled
+             (((mkNullVex $hidden) ())
+              ((mkTree $node $children) (preOrderExp $controlled $leaf))))))
+      ($terminal ($leaf $terminal)))))
+
+;; Drop empty knob placeholders while preserving the order of the remaining children.
+;; $children -- Child trees in evaluation order.
+;; $leaf -- Function that converts a terminal tree.
+;; Returns: The nonempty child expressions in tree order.
+(= (childrenExp $children $leaf)
+   (filter-atom (map-atom $children $child (preOrderExp $child $leaf)) $exp (!= $exp ())))
+
 (= (preOrderDebug (mkTree (mkNode $r) ())) (if (once (is-member $r (quote (AND OR)))) (quote ($r)) $r))
 (= (preOrderDebug (mkNullVex $knobs))
    (let*

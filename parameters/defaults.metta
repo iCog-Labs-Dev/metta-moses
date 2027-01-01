@@ -93,6 +93,11 @@
 ;; Existing exemplar operators are preserved.
 !(add-atom &params (ignoreOps ()))
 
+;; Classic representation.cc sets the step and expansion. problem-params.cc sets the depth.
+!(add-atom &params (continStepSize 1.0))
+!(add-atom &params (continExpansion 2.0))
+!(add-atom &params (continDepth 5))
+
 ;; ---- Algorithm selection ----
 ;; optAlgo: which deme-local optimizer to dispatch to inside runMoses.
 ;;   Recognized values: hc (hill climbing).

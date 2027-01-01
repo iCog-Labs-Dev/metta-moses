@@ -1,17 +1,6 @@
-;; Ignored exemplar features are not kept in a separate ignore_ops set (classic
-;; does that). Representation building subtracts them from the argument list.
-
-;; createRepresentation -- calls on the representation building procedure
-;; (: createRepresentation (-> Number (Tree $a) (ITable $a) Symbol Bool Expression Symbol DemeSpace Representation))
-;; For boolean: createRepresentation($nDeme, $tree, $itable, $algo, $prune, $enforced, $scorer, $featureSelectionDeme)
-
-;; Boolean logic representation (8 parameters)
-;; The ninth arg to `representation` is `$discProbeDisabled`, so we negate
-;; the user-facing `discProbe` knob (True == enabled) when forwarding.
-(= (createRepresentation $nDeme $tree (mkITable $table $labels) $algo $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme)
-   ;; Return the whole list. Binding one mkRep here makes one branch per
-   ;; representation instead of one shared budget for all demes.
-   (representation $nDeme $tree (mkITable $table $labels) $algo
+;; Pass the problem's output type through feature selection to knob construction.
+(= (createRepresentation $type $nDeme $tree (mkITable $table $labels) $algo $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme)
+   (representation $type $nDeme $tree (mkITable $table $labels) $algo
                    $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme
                    (not (param discProbe))))
 
