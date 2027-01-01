@@ -1,106 +1,78 @@
-;; sampleWindow -- the rows [sampleStart, sampleStart + sampleSize) of an instance list.
+;; Read the full sample used to select crossover parents, even when some rows were scored earlier.
+;; $instSet -- Unique scored rows of the deme.
+;; $sampleStart -- Offset for a contiguous batch, or its ordered instances when filtering removed rows.
+;; $sampleSize -- Number of proposals before filtering.
+;; Returns: Scored parents in proposal order, including repeated draws.
 (= (sampleWindow $instSet $sampleStart $sampleSize)
-   (let ($prevInst $newInst) (List.splitAt $sampleStart $instSet)
-      (List.takeN $sampleSize $newInst)))
+   (case $sampleStart
+     (((mkSample $instances)
+       ;; Each proposal is now in the deme. Reuse its score without evaluating or appending it again.
+       (let $keys (List.map getInst $instSet)
+         (map-atom $instances $inst (index-atom $instSet (List.index $keys $inst)))))
+      ($offset (List.takeNFrom $offset $sampleSize $instSet)))))
 
-;; crossTopOne --       Cross the single top-scoring instance against the next-highest scorers.
-;;                      As arguments, accepts a range of scored instances ("the sample"),
-;;                      and a single instance from which these were all derived ("the base"
-;;                      or center instance). This will create a number of new instances,
-;;                      which will be a cross of the highest-scoring instance with the
-;;                      next-highest scoring instances.
-
-;; (: crossTopOne (-> DemeSpace Number Number Number Instance DemeSpace))
+;; Cross the best parent with the other ranked parents from a recorded sample.
+;; $demeSpace -- Deme containing scored rows.
+;; $nToMake -- Maximum offspring count.
+;; $sampleStart -- Sample offset or ordered instances.
+;; $sampleSize -- Number of parents before filtering.
+;; $baseInstance -- Center that generated the sample.
+;; Returns: Proposed offspring with placeholder scores.
 (= (crossTopOne $demeSpace $nToMake $sampleStart $sampleSize $baseInstance)
-   (let*
-      (
-       ($instSet (getDemeInstances $demeSpace))
-       ($nToMakeNew (min (- $sampleSize 1) $nToMake))
-       ;; Restrict partial_sort to the recorded sample window and request one
-       ;; reference plus nToMake targets.
-       ($sample (sampleWindow $instSet $sampleStart $sampleSize))
-       ($list (List.partialSort instance> $sample (+ $nToMakeNew 1) ()))
-      )
-      (if (== $list ())
-          ()
-          (let*
-             (
-              ((cons $reference $rest) $list)
+   (crossTopOne (sampleWindow (getDemeInstances $demeSpace) $sampleStart $sampleSize)
+                $nToMake $baseInstance))
 
-              ($targetExpr (List.takeN $nToMakeNew $rest))
-              ((mkSInst (mkPair $referenceInst $referenceScore)) $reference)
-              )
-             (merger $targetExpr $baseInstance $referenceInst)
-          ))))
+;; Cross the best sampled parent with the next best parents.
+;; $sample -- All scored parents from the last batch.
+;; $nToMake -- Maximum offspring count.
+;; $baseInstance -- Center that generated the sample.
+;; Returns: Proposed offspring with placeholder scores.
+(= (crossTopOne $sample $nToMake $baseInstance)
+   (let* (($count (min (- (size-atom $sample) 1) $nToMake))
+          ;; Rank one reference plus the requested targets.
+          ($ranked (List.partialSort instance> $sample (+ $count 1) ())))
+     (case $ranked
+       ((() ())
+        ((cons (mkSInst (mkPair $reference $score)) $rest)
+         (merger (List.takeN $count $rest) $baseInstance $reference))))))
 
-;; similar to the above 'crossTopOne' but with slight changes on the comparison function that is passed to List.partialSort to compare the mutualInformation based scores
-;; (: crossTopOneFs (-> DemeSpace Number Number Number Instance (InstanceSet $a)))
-(= (crossTopOneFs $demeSpace $nToMake $sampleStart $sampleSize $baseInstance)
-   (let* (
-           ($instSet (getDemeInstances $demeSpace))
-           ($nToMakeNew (min (- $sampleSize 1) $nToMake))
-           ($sample (sampleWindow $instSet $sampleStart $sampleSize))
-           ($list (List.partialSort instanceFs>= $sample $nToMakeNew ()))
-         )
-         (if (== $list ())
-             (mkSInstSet $instSet)
-             (let*
-               (
-                 ((cons $reference $rest) $list)
-                 ($targetInstances (List.takeN (- $nToMake 1) $rest))
-                 ((mkSInst (mkPair $referenceInst $referenceScore)) $reference)
-                 ($newInstances (merger $targetInstances $baseInstance $referenceInst 0))
-                 ($uniqueNewInstances (unique-atom (exprToList $newInstances)))
-                 ;; The unified incremental scorer relies on an append-only
-                 ;; population: preserve every existing scored row and add
-                 ;; only genuinely new instance payloads at the end.
-                 ($existingInstances
-                   (map-atom $instSet $row
-                     (getInst $row)))
-                 ($freshNewInstances
-                   (filter-atom $uniqueNewInstances $row
-                     (not
-                       (once
-                         (is-member
-                           (getInst $row)
-                           $existingInstances)))))
-               )
-               (mkSInstSet
-                 (List.appendList $freshNewInstances $instSet))))))
+;; Cross feature masks with the best mask in the previous sample.
+;; $sample -- Scored feature masks.
+;; $nToMake -- Maximum number of offspring.
+;; $baseInstance -- Feature mask that generated the sample.
+;; Returns: Proposed masks before duplicate removal.
+(= (crossTopOneFs $sample $nToMake $baseInstance)
+   (let* (($nToSort (min (- (size-atom $sample) 1) $nToMake))
+          ($ranked (List.partialSort instanceFs>= $sample $nToSort ())))
+     (case $ranked
+       ((() ())
+        ((cons (mkSInst (mkPair $reference $score)) $rest)
+         (merger (List.takeN (- $nToMake 1) $rest) $baseInstance $reference 0))))))
 
-;; crossTopTwo
-;; Performs 2-simplex crossover (pairwise combinations).
-;; Selects top-ranked instances, partially sorts them, and generates offspring by
-;; crossing each reference instance with all better-ranked instances.
-;; Ensures O(n²) combinations are bounded by num-to-make and sample size.
-;; Returns only the generated offspring instances as a list.
-;; Does not modify or append to the original deme.
-;; Intended for use by a higher-level crossover routine that combines
-;; offspring instances from multiple crossover operators and merges them back into
-;; the population
+;; Cross pairs of ranked parents from a recorded sample.
+;; $demeSpace -- Deme containing scored rows.
+;; $nToMake -- Maximum offspring count.
+;; $sampleStart -- Sample offset or ordered instances.
+;; $sampleSize -- Number of parents before filtering.
+;; $baseInstance -- Center that generated the sample.
+;; Returns: Proposed offspring with placeholder scores.
 (= (crossTopTwo $demeSpace $nToMake $sampleStart $sampleSize $baseInstance)
+   (crossTopTwo (sampleWindow (getDemeInstances $demeSpace) $sampleStart $sampleSize)
+                $nToMake $baseInstance))
 
-   (let*
-     (
-      ($instSet (getDemeInstances $demeSpace))
-      ;; Match the half-open [sampleStart, sampleStart + sampleSize) range
-      ;; passed to std::partial_sort in C++.
-      ($sample (sampleWindow $instSet $sampleStart $sampleSize))
-
-      ($pairCount (/ (* $sampleSize (- $sampleSize 1)) 2))
-      ($nToMakeNew (min $pairCount $nToMake))
-
-       ;; C++ assigns sqrt(2*n)+3 to unsigned, truncating the estimate.
-       ($nToSortRaw (int (+ (sqrt-math (* 2 $nToMakeNew)) 3)))
-       ($nToSort (min $sampleSize $nToSortRaw))
-
-       ($sortedList (List.partialSort instance> $sample $nToSort ()))
-       )
-      ;; C++ traverses the complete sample; only its top nToSort prefix is
-      ;; ordered. The result limit stops traversal before the unsorted tail
-      ;; can affect the intended simplex prefix.
-      (crossPairs () $sortedList $baseInstance () $nToMakeNew)
-      ))
+;; Cross pairs from the scored sample.
+;; $sample -- All scored parents from the last batch.
+;; $nToMake -- Maximum offspring count.
+;; $baseInstance -- Center that generated the sample.
+;; Returns: Proposed offspring with placeholder scores.
+(= (crossTopTwo $sample $nToMake $baseInstance)
+   (let* (($sampleSize (size-atom $sample))
+          ($pairCount (/ (* $sampleSize (- $sampleSize 1)) 2))
+          ($count (min $pairCount $nToMake))
+          ;; Classic truncates sqrt(2*n)+3 and sorts only this prefix.
+          ($nToSort (min $sampleSize (int (+ (sqrt-math (* 2 $count)) 3))))
+          ($ranked (List.partialSort instance> $sample $nToSort ())))
+     (crossPairs () $ranked $baseInstance () $count)))
 
 ;; cbrt-math -- Approximate cube root.
 ;;              Used to estimate how many top-ranked instances should be
@@ -108,38 +80,27 @@
 (= (cbrt-math $n)
    (pow-math $n (/ 1 3)))
 
-;; crossTopThree
-;; Performs 3-simplex crossover (triple combinations).
-;; Selects top-ranked instances and generates offspring using nested merges:
-;; a target instance is copied, then merged with two higher-ranked references.
-;; Approximates O(n³) combinations but bounds the number generated using
-;; cube-root sampling and the requested crossover budget.
-;; Produces diverse offspring while limiting combinatorial explosion.
-;; Returns only the generated offspring instances as a list.
-;; Does not modify or append to the original deme.
-;; Intended for use by a higher-level crossover routine that combines
-;; instances from multiple crossover operators and merges them back into
-;; the population.
+;; Cross triples of ranked parents from a recorded sample.
+;; $demeSpace -- Deme containing scored rows.
+;; $nToMake -- Maximum offspring count.
+;; $sampleStart -- Sample offset or ordered instances.
+;; $sampleSize -- Number of parents before filtering.
+;; $baseInstance -- Center that generated the sample.
+;; Returns: Proposed offspring with placeholder scores.
 (= (crossTopThree $demeSpace $nToMake $sampleStart $sampleSize $baseInstance)
-  (let*
-     (
-      ($instSet (getDemeInstances $demeSpace))
+   (crossTopThree (sampleWindow (getDemeInstances $demeSpace) $sampleStart $sampleSize)
+                $nToMake $baseInstance))
 
-        ;; Restrict ranking to the recorded C++ sample window.
-        ($sample (sampleWindow $instSet $sampleStart $sampleSize))
-
-        ;; sample_size choose 3
-        ($tripleFactor (* (- $sampleSize 1) (- $sampleSize 2)))
-        ($maxTriples (/ (* $sampleSize $tripleFactor) 6))
-        ($nToMakeNew (min $maxTriples $nToMake))
-
-       ;; C++ stores cbrt(6*n)+3 in unsigned before using it as an index.
-       ($nToSortRaw (int (+ (cbrt-math (* 6 $nToMakeNew)) 3)))
-       ($nToSort (min $sampleSize $nToSortRaw))
-       ($sortedList (List.partialSort instance> $sample $nToSort ()))
-        )
-       ;; The C++ i-loop traverses the full sample after partially sorting its
-       ;; prefix.
-       (crossTriples () $sortedList 0 $baseInstance
-         (makeCrossoverSlots $nToMakeNew) $nToMakeNew)
-    ))
+;; Cross triples from the scored sample.
+;; $sample -- All scored parents from the last batch.
+;; $nToMake -- Maximum offspring count.
+;; $baseInstance -- Center that generated the sample.
+;; Returns: Proposed offspring with placeholder scores.
+(= (crossTopThree $sample $nToMake $baseInstance)
+   (let* (($sampleSize (size-atom $sample))
+          ($tripleFactor (* (- $sampleSize 1) (- $sampleSize 2)))
+          ($count (min (/ (* $sampleSize $tripleFactor) 6) $nToMake))
+          ;; Classic truncates cbrt(6*n)+3 and traverses the full sample after partial sorting.
+          ($nToSort (min $sampleSize (int (+ (cbrt-math (* 6 $count)) 3))))
+          ($ranked (List.partialSort instance> $sample $nToSort ())))
+     (crossTriples () $ranked 0 $baseInstance (makeCrossoverSlots $count) $count)))

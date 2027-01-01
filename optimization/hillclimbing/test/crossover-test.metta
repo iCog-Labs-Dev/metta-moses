@@ -307,3 +307,12 @@
       (cons (mkSInst (mkPair (mkInst (cons 3 ())) (mkCscore (wScore) 0 0.0 0.0 (wScore))))
         (cons (mkSInst (mkPair (mkInst (cons 3 ())) (mkCscore (wScore) 0 0.0 0.0 (wScore))))
           (cons (mkSInst (mkPair (mkInst (cons 3 ())) (mkCscore (wScore) 0 0.0 0.0 (wScore)))) ()))))
+
+;; Restore the scores of revisited parents in draw order. Repeated draws share a single stored row.
+!(assertEqual
+   (let* (($a (mkSInst (mkPair (mkInst (1 0 0)) (mkCscore -3 1 0 0 -3))))
+          ($b (mkSInst (mkPair (mkInst (0 1 0)) (mkCscore -5 1 0 0 -5))))
+          ($c (mkSInst (mkPair (mkInst (1 1 1)) (mkCscore -2 1 0 0 -2))))
+          ($draws (mkSample ((mkInst (1 1 1)) (mkInst (1 0 0)) (mkInst (0 1 0)) (mkInst (1 0 0))))))
+     (== (sampleWindow ($a $b $c) $draws 4) ($c $a $b $a)))
+   True)

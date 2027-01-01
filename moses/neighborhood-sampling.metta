@@ -75,6 +75,73 @@
    (let $specLists (discEffectiveSpecLists (mkDscMp $disc))
      (neighborsBySpecLists $specLists $inst $dist)))
 
+;; Enumerate canonical neighbors in classic vary_n_knobs order (neighborhood_sampling.h:289–348).
+;; $map -- Continuous knobs in tree order.
+;; $center -- Raw settings. Stop clears the remaining trits of each knob.
+;; $dist -- Exact Hamming distance from the canonical center.
+;; Returns: Neighbor instances, or the input error.
+(= (generateAllInNeighborhoodForContin (mkContinMp $entries) $center $dist)
+   (case (canonicalContinInstance (mkContinMp $entries) $center)
+     (((mkCEvalError $reason) (mkCEvalError $reason))
+      ((mkInst $values)
+       (if (or (not (isFiniteNatural $dist)) (> $dist (size-atom $values))) ()
+           (varyContinKnobs $entries 0 $values $dist True -1))))))
+
+;; Walk the unchanged branch first. Recursion lets a Stop constrain the rest of this knob.
+;; $entries -- Current knob and all following knobs.
+;; $offset -- Position within the current knob.
+;; $values -- Complete instance with earlier choices applied.
+;; $dist -- Number of trits that still need to change.
+;; $active -- Whether the previous choice allows another move in this knob.
+;; $limit -- Maximum results to collect. A negative value allows all results.
+;; Returns: Instances at the requested distance, in classic traversal order.
+(= (varyContinKnobs () $offset $values $dist $active $limit)
+   (if (== $dist 0) ((mkInst $values)) ()))
+(= (varyContinKnobs (cons ($spec (mkCTK $spec $start)) $rest) $offset $values $dist $active $limit)
+   (let* (($index (+ $start $offset))
+          ($last (== (+ $offset 1) (getContinDepth $spec)))
+          ($old (index-atom $values $index))
+          ($enabled (or $active (== $offset 0))))
+     (if (== $dist 0)
+         ;; A new Stop must also clear any following moves before this slice ends.
+         (if (or $enabled (== $old 0)) ((mkInst $values)) ())
+         (let $choices (if $enabled (if (== $old 0) (0 1 2) ($old (- 3 $old) 0)) (0))
+           (foldl-atom $choices () $rows $choice
+             (if (== (size-atom $rows) $limit) $rows
+                 (let* (($same (== $choice $old))
+                        ($next (if $same $values (List.replaceAt $values $index $choice)))
+                        ($left (if $same $dist (- $dist 1)))
+                        ($remaining (if $last $rest (cons ($spec (mkCTK $spec $start)) $rest)))
+                        ($more (varyContinKnobs $remaining (if $last 0 (+ $offset 1)) $next $left (!= $choice 0)
+                                                (- $limit (size-atom $rows)))))
+                   (List.concat $rows $more))))))))
+
+;; Sample distinct knobs, then change one trit per knob (neighborhood_sampling.h:134–180).
+;; $n -- Sample index supplied by sampleFromNeighborhood.
+;; $dist -- Number of distinct knobs to change.
+;; $entries -- Compact map in instance order.
+;; $values -- Canonical center trits.
+;; Returns: A sampled instance at the requested distance.
+(= (sampleNeighbor $n $dist (mkKbMap (mkContinMp $entries)) (mkInst $values))
+   (let $indices (lazyRandomSelector 0 (- (size-atom $entries) 1) $dist)
+     (mkInst (foldl-atom $indices $values $current $index
+               (generateContinNeighbor (index-atom $entries $index) $current)))))
+
+;; Change the last move or the first Stop, as in neighborhood_sampling.cc:38–85.
+;; $spec -- Search parameters of the selected knob.
+;; $start -- First raw trit of the knob.
+;; $values -- Canonical trits of the sampled instance.
+;; Returns: The trits after extending, shortening or flipping the active prefix.
+(= (generateContinNeighbor ($spec (mkCTK $spec $start)) $values)
+   (let* (($depth (getContinDepth $spec))
+          ($stop (List.index (List.takeNFrom $start $depth $values) 0))
+          ($length (if (< $stop 0) $depth $stop))
+          ($low (max 0 (- $length 1)))
+          ($high (min $length (- $depth 1)))
+          ($index (+ $start (py-call (random.randint $low $high))))
+          ($move (py-call (random.randint 1 2))))
+     (changeAt $move $index $values)))
+
 ;; The neighbors of a center instance at exactly $dist, as unique mkInst
 ;; instances without the center. $specLists holds the allowed non-zero
 ;; values of each position.
@@ -271,43 +338,37 @@
 ;; Returns:
 ;;   (InstanceSet Number) - Updated instance set and the number of genuinely new instances added.
 (= (sampleNewInstances $totalNeighbors $numNewInstances $centerInst $demeSpace $dist)
-   (let*
-     (
-       ((mkRep $kbMp $tree) (getDemeRep $demeSpace))
-       ((mkKbMap (mkDscMp $disc)) $kbMp)
-       ($instList (getDemeInstances $demeSpace))
-       ($updatedTotalNeighbors
-         (if (> (* 2 $numNewInstances) $totalNeighbors)
-             (countNeighborhood $kbMp $centerInst $dist $numNewInstances)
-             $totalNeighbors))
-       ($newInstances
-         (if (< $numNewInstances $updatedTotalNeighbors)
-             (sampleFromNeighborhood $numNewInstances $dist $kbMp $centerInst)
-             (generateAllInNeighborhoodForDisc (mkDscMp $disc) $centerInst $dist)))
-       ($scoredNewInstances (List.map initInstScore $newInstances))
-       ;; A sampled vector can be repeated or can already be present in the deme.
-       ;; Preserve sampling order, append only genuinely new vectors, and return
-       ;; the number of rows that can require a scorer call.
-       ($freshInstances
-         (uniqueUnseenScoredInstances $scoredNewInstances $instList))
-       ($updatedInstList (List.concat $instList $freshInstances))
-       ($actualNewInstances (List.length $freshInstances))
-       ($_stored (setDemeInstances $demeSpace $updatedInstList))
-     )
-     ((mkSInstSet $updatedInstList) $actualNewInstances)))
+   (appendNewInstances $demeSpace
+     (sampleNeighborhood $totalNeighbors $numNewInstances $centerInst $demeSpace $dist)))
 
-;; Remove duplicate sampled rows and rows whose instances are already present
-;; in the deme, preserving the first occurrence and its sample order.
-(= (uniqueUnseenScoredInstances $sampledRows $existingRows)
-   (let*
-     (
-       ($existingInstances (map-atom $existingRows $row (removeInstScore $row)))
-       ($uniqueSampledRows (unique-atom $sampledRows))
-     )
-     (filter-atom $uniqueSampledRows $row
-       (not
-         (once
-           (is-member (removeInstScore $row) $existingInstances))))))
+;; Use the estimate to decide whether to count before sampling. Keep the
+;; proposal order and repeated visits until the optimizer selects fresh rows.
+(= (sampleNeighborhood $estimate $limit $center $demeSpace $dist)
+   (if (<= $limit 0) ()
+       (let* (((mkRep (mkKbMap $map) $tree) (getDemeRep $demeSpace))
+              ($countFirst (> (* 2 $limit) $estimate))
+              ($proposals
+                (case $map
+                  (((mkDscMp $disc)
+                    (let $count (if $countFirst
+                                    (countNeighborhood (mkKbMap $map) $center $dist $limit)
+                                    $estimate)
+                      (if (<= $count $limit)
+                          (generateAllInNeighborhoodForDisc $map $center $dist)
+                          sample)))
+                   ((mkContinMp $entries)
+                    ;; One extra row distinguishes a complete neighborhood from a prefix.
+                    (let $rows (if $countFirst
+                                   (varyContinKnobs $entries 0 (second $center) $dist True (+ $limit 1))
+                                   ())
+                      (if (and $countFirst (<= (size-atom $rows) $limit))
+                          $rows
+                          ;; Random moves need one distinct knob per change.
+                          (if (> $dist (size-atom $entries)) () sample)))))))
+              ($neighbors (if (== $proposals sample)
+                              (sampleFromNeighborhood $limit $dist (mkKbMap $map) $center)
+                              $proposals)))
+         (List.map initInstScore $neighbors))))
 
 ;; Similar to sampleNewInstances above, but for feature selection.
 ;; It uses countNeighborhoodFs, sampleFromNeighborhoodFs and initInstScoreFs.
@@ -315,9 +376,19 @@
 
 ;; (: sampleNewInstancesFs (-> Number Number Instance (ITable Bool) DemeSpace Number ((InstanceSet $a) Number)))
 (= (sampleNewInstancesFs $totalNeighbors $numNewInstances $centerInst $itable $demeSpace $dist)
+   (appendNewInstances $demeSpace
+     (sampleNeighborhoodFs $totalNeighbors $numNewInstances $centerInst $itable $dist)))
+
+;; Generate feature selections before the shared optimizer filters previously scored choices.
+;; $totalNeighbors -- Neighborhood size estimate.
+;; $numNewInstances -- Maximum number of proposals.
+;; $centerInst -- Current feature mask.
+;; $itable -- Table of candidate features.
+;; $dist -- Number of bits to change.
+;; Returns: Proposed feature masks with initial scores.
+(= (sampleNeighborhoodFs $totalNeighbors $numNewInstances $centerInst $itable $dist)
    (let*
      (
-       ($instList (getDemeInstances $demeSpace))
        ($updatedTotalNeighbors
          (if (> (* 2 $numNewInstances) $totalNeighbors)
              (countNeighborhoodFs $centerInst $dist $numNewInstances)
@@ -326,14 +397,5 @@
          (if (< $numNewInstances $updatedTotalNeighbors)
              (sampleFromNeighborhoodFs $numNewInstances $dist $itable $centerInst)
              (generateAllInNeighborhood (mkMultip 2) $centerInst $dist)))
-       ($scoredNewInstances (List.map initInstScoreFs $newInstances))
-       ;; Feature-selection populations obey the same append-only contract:
-       ;; retain old rows, discard duplicate vectors, and count only fresh suffix
-       ;; rows that the mutual-information scorer will actually receive.
-       ($freshInstances
-         (uniqueUnseenScoredInstances $scoredNewInstances $instList))
-       ($updatedInstList (List.concat $instList $freshInstances))
-       ($actualNewInstances (List.length $freshInstances))
-       ($_stored (setDemeInstances $demeSpace $updatedInstList))
      )
-     ((mkSInstSet $updatedInstList) $actualNewInstances)))
+     (List.map initInstScoreFs $newInstances)))

@@ -92,3 +92,21 @@
            (if (areContinTritsValid $trits) (canonicalizeContinTail $trits True) (mkCEvalError "InvalidTrit"))
            (mkCEvalError "InvalidSliceLength"))
        (mkCEvalError "InvalidContinSpec")))
+
+;; A Stop disables the rest of one knob. The next knob starts a new slice.
+;; Reuse the offsets that the builder assigned to numeric leaves.
+(= (canonicalContinValues $entries $values)
+   (List.flatten
+     (map-atom $entries ($spec (mkCTK $spec $start))
+       (canonicalizeContinTail (List.takeNFrom $start (getContinDepth $spec) $values) True))))
+
+;; Check external settings once before enumeration or hill climbing.
+(= (canonicalContinInstance (mkContinMp $entries) $instance)
+   (case $instance
+     (((mkInst $values)
+       (if (== (List.checkedLength $values) (getContinWidth (mkContinMp $entries)))
+           (if (areContinTritsValid $values)
+               (mkInst (canonicalContinValues $entries $values))
+               (mkCEvalError "InvalidInstance"))
+           (mkCEvalError "InvalidInstance")))
+      ($bad (mkCEvalError "InvalidInstance")))))

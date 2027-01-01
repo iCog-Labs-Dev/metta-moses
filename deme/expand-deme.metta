@@ -1,9 +1,15 @@
-;; Invoke the shared optimizer with the argument shape required by the
-;; domain scorer. Action scoring carries its raw target separately because
-;; hill climbing optimizes the penalized score while terminating on raw score.
+;; Pass the raw stopping score to hill climbing separately from the penalized score.
+;; $demeSpace -- Deme to optimize.
+;; $context -- Domain scorer with an optional raw target.
+;; $inst -- Initial knob settings.
+;; $optimize -- Optimizer selected by the caller.
+;; Returns: The selected instance, updated deme and optimizer state.
 (= (optimizeDeme $demeSpace $context $inst $optimize)
    (case $context
       (
+        ((mkOptimizerContext (mkContinCtx $table $loss $coefficient) $targetScore)
+         ($optimize $demeSpace (mkContinCtx $table $loss $coefficient) $inst
+                    (mkParams continScoreTree $targetScore)))
         ((mkOptimizerContext (mkActionCtx $nTrials $complexityRatio $actionTarget) $targetScore)
          ($optimize $demeSpace $targetScore $inst (mkParams applyActionBasedScore ($nTrials $complexityRatio))))
         ($other ($optimize $demeSpace $context $inst))
@@ -30,7 +36,7 @@
 ;; Adapt the public problem context to the optimizer's existing input shape.
 (= (optimizerContextFor $context $maxScore)
    (case $context
-     (((mkContinCtx $table $loss $coefficient) $context)
+     (((mkContinCtx $table $loss $coefficient) (mkOptimizerContext $context $maxScore))
       ((mkActionCtx $nTrials $cpxRatio $targetScore) (mkOptimizerContext $context $maxScore))
       (($prune $fsAlgo $truthTableBScore $itable) $truthTableBScore))))
 

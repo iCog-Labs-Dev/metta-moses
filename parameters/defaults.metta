@@ -164,6 +164,8 @@
 !(add-atom &params (hcFractionOfNN 2.0))
 !(add-atom &params (hcMinDemeSize 50))
 !(add-atom &params (hcScoreImprovedThreshold 0.5))
+;; Classic contin_bscore::min_improv (bscores.cc:168) uses a relative gain of one part in 10,000.
+!(add-atom &params (continMinImprovement -0.0001))
 
 ;; ---- Feature-selection scorers ----
 ;; Hyperparameters handed to the scorer named by fsScorerType.
