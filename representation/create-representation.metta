@@ -1,6 +1,6 @@
 ;; Pass the problem's output type through feature selection to knob construction.
-(= (createRepresentation $type $nDeme $tree (mkITable $table $labels) $algo $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme)
-   (representation $type $nDeme $tree (mkITable $table $labels) $algo
+(= (createRepresentation $type $nDeme $tree $data $algo $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme)
+   (representation $type $nDeme $tree $data $algo
                    $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme
                    (not (param discProbe))))
 

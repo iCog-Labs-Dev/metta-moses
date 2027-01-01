@@ -22,7 +22,7 @@
 ;;             $scorerType --  the feature-set scorer type
 ;;             returns ↠ tuple of DemeSpaces
 ;; (: createDeme (-> Symbol Number (List DemeId) (Tree $a) (ITable $a) Symbol Bool Expression Symbol Expression))
-(= (createDeme $type $nDeme $demeIds $exemplar (mkITable $table $labels) $algo $pruneExemplar $enforcedFts $scorerType)
+(= (createDeme $type $nDeme $demeIds $exemplar $data $algo $pruneExemplar $enforcedFts $scorerType)
       (let* 
             (
                   ((mkDemeId $firstDemeId) (List.head $demeIds))
@@ -30,7 +30,7 @@
                     (py-call (demeSpaceName.featureSelectionDemeSpaceName $firstDemeId)))
                   ($_init (initDemeSpace $featureSelectionDeme (mkRep () ()) (mkDemeId ())))
                   ($candidateReps
-                    (createRepresentation $type $nDeme $exemplar (mkITable $table $labels) $algo $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme))
+                    (createRepresentation $type $nDeme $exemplar $data $algo $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme))
                   ($reps (case $candidateReps
                            (((mkCEvalError $reason) ())
                             ($valid (expandableRepresentations $valid)))))

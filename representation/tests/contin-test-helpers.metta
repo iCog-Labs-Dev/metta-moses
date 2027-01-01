@@ -1,0 +1,16 @@
+;; Use the shared constructor with the test's search settings, then restore the defaults.
+(= (testContinRep $tree)
+   (representation contin $tree (x) True ()))
+
+(= (testContinRep $tree $step $exp $depth)
+   (let* (($oldStep (param continStepSize))
+          ($oldExp (param continExpansion))
+          ($oldDepth (param continDepth))
+          ($_s (set-param continStepSize $step))
+          ($_e (set-param continExpansion $exp))
+          ($_d (set-param continDepth $depth))
+          ($rep (testContinRep $tree))
+          ($_rs (set-param continStepSize $oldStep))
+          ($_re (set-param continExpansion $oldExp))
+          ($_rd (set-param continDepth $oldDepth)))
+     $rep))

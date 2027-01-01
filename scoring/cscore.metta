@@ -1,3 +1,9 @@
+;; Round a score to classic score_t (types.h:63). Overflow keeps its IEEE sign.
+;; $value -- Row contribution, accumulated score, coefficient, penalty or net score.
+;; Returns: The binary32 value represented as a MeTTa number.
+(= (toScore $value)
+   (py-call (builtins.getattr (py-call (ctypes.c_float $value)) "value")))
+
 ;; The probability parameter p in the scoring represents the assumed probability that the model makes an error on any given data point.
 ;; If p is small (close to 0), it means the model is expected to be very accurate, making mistakes rarely.
 ;; If p is large (approaching 0.5), it means the model is expected to be less accurate, making mistakes more often (but still better than random guessing).
@@ -24,13 +30,20 @@
                     )
                     (penalizedCscore $bsum $cpxy $complexityRatio))))
 
-;; The selected scorer supplies both prediction scores and complexity.
-;; (: getCscore (-> $scorer (Tree $a) Number $space Cscore))
+;; Dispatch once because the generic scorer also matches continuous contexts.
+;; Continuous scores use the context coefficient and classic score_t rounding.
 (= (getCscore $scorer $tree $complexityRatio $scoreSpace)
-   (let $bs (scoreTree $scorer $tree $scoreSpace)
-     (if-error $bs
-       (worstCscore)
-       (penalizedCscore (sumBScore $bs) (getComplexity $scorer $tree) $complexityRatio))))
+   (case $scorer
+     (((mkContinCtx $table $loss $coefficient)
+       (case (eval (continScoreTree $tree $table $loss $coefficient))
+         (((mkCEvalError $reason) (worstCscore))
+          ($score $score))))
+      ($other
+       (let $bs (scoreTree $scorer $tree $scoreSpace)
+         (if-error $bs
+           (worstCscore)
+           (penalizedCscore (sumBScore $bs) (getComplexity $scorer $tree) $complexityRatio)))))))
+
 ;; getComplexityCoef -- calculates the complexity coefficient of a tree   
 ;; takes complexity ratio as input and returns complexity coefficient
 ;; complexity ratio, unless set by the user, has 3.5 for a default value
@@ -112,16 +125,11 @@
 (= (cScoreExpr< (($scor $cpxy $complexityPenalty $uniformityPenalty $penalizedScore)) 
                     (($scor2 $cpxy2 $complexityPenalty2 $uniformityPenalty2 $penalizedScore2)))
     
-        (if (isnan-math $penalizedScore)
-            (not (isnan-math $penalizedScore2))
-            (or (< $penalizedScore $penalizedScore2) (and (== $penalizedScore $penalizedScore2) (> $cpxy $cpxy2)))))
-            
-;; (: cScore>= (-> Cscore Cscore Bool)) 
+   (betterScore $penalizedScore2 $cpxy2 $penalizedScore $cpxy))
+
+;; Preserve the strict comparison used to choose a better instance.
 (= (cScore>= $cs1 $cs2)
-    (let ($pl $pr $cl $cr) ((getPenScore $cs1) (getPenScore $cs2) (getComp $cs1) (getComp $cs2))
-        (if (isnan-math $pl)
-            False
-            (or (> $pl $pr) (and (== $pl $pr) (< $cl $cr))))))
+   (betterScore (getPenScore $cs1) (getComp $cs1) (getPenScore $cs2) (getComp $cs2)))
 
 (= (setUniPen (mkCscore $scor $cpxy $complexityPenalty $uniformityPenalty $penalizedScore) $newUniPen)
     (mkCscore $scor $cpxy $complexityPenalty $newUniPen $penalizedScore))

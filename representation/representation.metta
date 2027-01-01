@@ -60,15 +60,15 @@
       (($built $map) (mkRep (mkKbMap $map) $built)))))
 
 ;; Continuous demes share a deterministic layout, including constant-only trees.
-(= (representation $type $nDeme $exemplar (mkITable $table $labels) $ftSelectionAlgo
+(= (representation $type $nDeme $exemplar $data $ftSelectionAlgo
                    $pruneExemplar $enforcedFts $scorerType $featureSelectionDeme $discProbeDisabled)
    (if (== $type contin)
-       (case (representation $type $exemplar (List.takeN (- (List.length $labels) 1) $labels)
+       (case (representation $type $exemplar (continInputLabels $data)
                              $discProbeDisabled (param ignoreOps))
          (((mkCEvalError $reason) (mkCEvalError $reason))
           ($rep (List.generate $nDeme $rep))))
         (let* (
-                  ;; ($_ (println! (Inside Representation)))
+                  ((mkITable $table $labels) $data)
                   ($exemplarFts  (filter-atom (treeFtsIndices $exemplar $labels) $x (!= $x -1)))
                   ;; ($_ (println! (exemplar features $exemplarFts)))          ;; exemplarFtsIndices function in deme/expand-deme.metta
                  ($allLabels (getInputLabels $labels))                       ;; getInputLabels in deme/expand-deme.metta

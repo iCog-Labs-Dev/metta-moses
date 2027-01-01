@@ -34,7 +34,7 @@
 ;;   instanceSet: The unscored InstanceSet (or one with an initial worst score)
 ;;   $rep: The representation object
 ;;   $id: The deme id
-;;   $scoringContext: The input table (mkITable ...) or an action context
+;;   $scoringContext -- Boolean table, continuous regression context or action context.
 ;;   $complexityRatio: The complexity penalty ratio
 ;; Returns:
 ;;   instanceSet: Scored InstanceSet
@@ -44,8 +44,9 @@
           ($instList (List.map removeInstScore $scoredInstList))
           ($scored (case $scoringContext
                         (
-                          ;; Two disjoint tagged contexts: (mkActionCtx ...) drives
-                          ;; the action path, (mkITable ...) the boolean path.
+                          ;; Finalize each continuous candidate before scoring, as in the counted path.
+                          ((mkContinCtx $table $loss $coefficient)
+                           (applyComplexityBasedScore $rep $id $instList (prepareScoringContext $scoringContext) $coefficient))
                           ((mkActionCtx $nTrials $complexityRatio $targetScore) (applyActionBasedScore $rep $id $instList $nTrials $complexityRatio ()))
                           ((mkActionCtx $nTrials) (applyActionBasedScore $rep $id $instList $nTrials $complexityRatio ()))
                           (($complexityRatio $nTrials) (applyActionBasedScore $rep $id $instList $nTrials $complexityRatio ()))

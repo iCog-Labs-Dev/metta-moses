@@ -17,6 +17,14 @@
 ;; (: usefulScoreRange (-> Number Number))
 (= (usefulScoreRange $compTemp) (/ (* $compTemp 30.0) 100.0))
 
+;; Compute the lower score bound for both deme and metapopulation trimming.
+;; $topScore -- Highest penalized score.
+;; Returns: The score minus the useful range. A finite range leaves an infinite score unchanged.
+(= (worstUsefulScore $topScore)
+   (if (isFiniteNumber $topScore)
+       (- $topScore (usefulScoreRange (param complexityTemperature)))
+       $topScore))
+
 ;; (: resizeMetapop (-> (OS (Exemplar $a)) (OS (Exemplar $a))))
 (= (resizeMetapop (cons $exemplar $rest))
     (let ($size $capSize) ((OS.length (cons $exemplar $rest)) (int (capSize (param capCoef) (param genCount)))) ;; bind two variables with two function calls
@@ -27,7 +35,7 @@
                ((mkExemplar $tree $demeId $cScore $bScore) $exemplar) ;; exemplar with the best score
 
                ($topScore (getPenScore $cScore))
-               ($worstScore (- $topScore (usefulScoreRange (param complexityTemperature))))
+               ($worstScore (worstUsefulScore $topScore))
                ;; ($_ (println! (TopScore: $topScore)))
                ;; ($_ (println! (WorstScore: $worstScore)))
 

@@ -212,10 +212,9 @@
 
 ;; Raw fitness is tracked independently from the penalized center score.
 (= (bestRawScore $scoredInstances)
-   (foldl-atom $scoredInstances () $bestRaw $scoredInst
-     (let* (((mkSInst (mkPair $inst $score)) $scoredInst)
-            ($raw (getScore $score)))
-       (if (== $bestRaw ()) $raw (max $bestRaw $raw)))))
+   (foldl-atom $scoredInstances () $bestRaw (mkSInst (mkPair $inst $score))
+     (let $raw (getScore $score)
+       (if (== $bestRaw ()) $raw (if (betterScore $raw 0 $bestRaw 0) $raw $bestRaw)))))
 
 ;; Project the raw-best score directly from a deme's attached scored rows.
 (= (bestRawDeme $demeSpace)
@@ -229,6 +228,15 @@
    (if (== $tree $cachedTree)
        $cachedScore
        (cachedScoreForTree $tree $rest)))
+
+;; Prepare a regression table at run entry or before scoring a standalone batch.
+;; $context -- Scoring context for any domain.
+;; Returns: The context with prepared regression data, or the original context for other domains.
+(= (prepareScoringContext $context)
+   (case $context
+     (((mkContinCtx (mkITable $columns $labels) $loss $coefficient)
+       (mkContinCtx (prepareContinTable (mkITable $columns $labels)) $loss $coefficient))
+      ($other $context))))
 
 ;; Score a materialized program without reconstructing it through the
 ;; representation-specific scorer.
@@ -244,6 +252,9 @@
 (= (getCscore $tree (mkActionCtx $nTrials $complexityRatio $targetScore))
    (getActionCscore $tree (mkActionCtx $nTrials)
                     $complexityRatio &actionScoreCache))
+
+(= (getCscore $tree (mkContinCtx $table $loss $coefficient))
+   (getCscore (mkContinCtx $table $loss $coefficient) $tree $coefficient &bscoreCache))
 
 ;; New rows are marked explicitly with worstCscore. Structural comparison
 ;; states that invariant directly and cannot misclassify a legitimate, very
@@ -321,8 +332,9 @@
 
 ;; Seed local deduplication from attached scores, score every unresolved row at
 ;; most once, and return the exact number of newly invoked scorers.
-(= (scoreNewInstancesCounted $instances $rep $id $context)
+(= (scoreNewInstancesCounted $instances $rep $id $scoringContext)
    (let* (
+          ($context (prepareScoringContext $scoringContext))
           ($initialCache
             (seedTreeScoreCache $instances $rep $id $context ()))
           (($scored $count $finalCache)
@@ -342,8 +354,9 @@
 ;; that can need work. This avoids rematerializing an ever-growing deme twice
 ;; on every hill-climbing iteration.
 (= (transformAppendedIncremental
-      (mkSInstSet $instances) $prefixSize $rep $id $context)
+      (mkSInstSet $instances) $prefixSize $rep $id $scoringContext)
    (let* (
+          ($context (prepareScoringContext $scoringContext))
           ($prefix (List.takeN $prefixSize $instances))
           ($suffix (List.drop $prefixSize $instances))
           (($scoredSuffix $count $finalCache)
@@ -381,7 +394,7 @@
           ($id (getDemeId $demeSpace))
           ($instances (getDemeInstances $demeSpace))
          )
-     (seedTreeScoreCache $instances $rep $id $context ())))
+     (seedTreeScoreCache $instances $rep $id (prepareScoringContext $context) ())))
 ;; crossover for feature selection
 ;; (: crossoverFs (-> Number Number Number Number Instance DemeSpace ((InstanceSet $a) Number)))
 (= (crossoverFs $size $nNewInstances $sampleStart $sampleSize $centerInst $demeSpace)

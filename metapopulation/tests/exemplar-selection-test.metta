@@ -192,3 +192,10 @@
                
 ; ! (assertEqual (let $choice (selectExemplar metaPop) ((get-type $choice) (OS.contains metaPop $choice))) ((Exemplar Bool) True))
 !(assertEqual (let $choice (selectExemplar (metaPop)) (OS.contains (metaPop) $choice))  True)
+
+;; types.cc ranks NaN below negative infinity. A zero weight sum must not select NaN.
+!(assertEqual
+   (let* (($bad (mkExemplar bad id (mkCscore 0 0 0 0 (py-call (float nan))) (mkBScore ())))
+          ($low (mkExemplar low id (mkCscore 0 1 0 0 (py-call (float -inf))) (mkBScore ()))))
+     (== (selectExemplar ($bad $low)) $low))
+   True)

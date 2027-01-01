@@ -30,7 +30,8 @@
 ;; Adapt the public problem context to the optimizer's existing input shape.
 (= (optimizerContextFor $context $maxScore)
    (case $context
-     (((mkActionCtx $nTrials $cpxRatio $targetScore) (mkOptimizerContext $context $maxScore))
+     (((mkContinCtx $table $loss $coefficient) $context)
+      ((mkActionCtx $nTrials $cpxRatio $targetScore) (mkOptimizerContext $context $maxScore))
       (($prune $fsAlgo $truthTableBScore $itable) $truthTableBScore))))
 
 (= (optimizerContextFor (mkActionCtx $nTrials $cpxRatio) $maxScore)
@@ -40,7 +41,8 @@
 ;; `demeToTrees` during the shared merge.
 (= (mergeContextFor $context)
    (case $context
-     (((mkActionCtx $nTrials $cpxRatio $targetScore) (mkActionCtx $nTrials $cpxRatio $targetScore))
+     (((mkContinCtx $table $loss $coefficient) $context)
+      ((mkActionCtx $nTrials $cpxRatio $targetScore) (mkActionCtx $nTrials $cpxRatio $targetScore))
       (($prune $fsAlgo $truthTableBScore $itable) $itable))))
 
 (= (mergeContextFor (mkActionCtx $nTrials $cpxRatio))
@@ -59,7 +61,17 @@
         (($prune $fsAlgo $truthTableBScore (mkITable $rows $labels)) (resetSubtreeCache))
         ($other True)))))
 
-(= (createInitialInstance $dscMp)
+;; Reserve one Stop trit per coordinate of a continuous knob.
+;; $entries -- Knob map in instance order, with one specification per knob.
+;; Returns: The all-Stop settings for the original numeric constants.
+(= (createInitialInstance (mkContinMp $entries))
+   (let $width (getContinWidth (mkContinMp $entries))
+     (List.generate $width 0)))
+
+;; Read the default setting of each discrete knob.
+;; $dscMp -- Discrete knob entries in instance order.
+;; Returns: One setting per discrete knob.
+(= (createInitialInstance (mkDscMp $dscMp))
    (let $knobs (MultiMap.values $dscMp) (map-atom $knobs $knob (second (getKnobDefault $knob)))))
 
 ;; The ninth hill-climbing state field is the number of actual scorer calls.
@@ -71,9 +83,8 @@
 ;; allowance. The temporary state is restored for direct optimizer callers.
 (= (optimizeDemeCounted $demeSpace $optimizerContext $optimize $localLimit)
    (let* (
-          ((mkRep (mkKbMap (mkDscMp $dscKbMp)) $tree)
-            (getDemeRep $demeSpace))
-          ($generatedList (createInitialInstance $dscKbMp))
+          ((mkRep (mkKbMap $map) $tree) (getDemeRep $demeSpace))
+          ($generatedList (createInitialInstance $map))
           ($_generated
             (if (param diagnostics)
                 (println! (GeneratedList: $generatedList))
@@ -160,8 +171,9 @@
          )
      (if (== $rawBest ())
          ()
-         (List.head
-           (demeToTrees $rep (mkSInstSet ($rawBest)) $demeId $mergeContext)))))
+         (case (demeToTrees $rep (mkSInstSet ($rawBest)) $demeId $mergeContext)
+           ((() ())
+            ((cons $best $rest) $best))))))
 
 ;; Fold the per-deme raw champions into one expansion-wide raw champion.
 (= (bestRawExemplarFromDemes $demes $mergeContext)
@@ -251,7 +263,7 @@
           ($_domainReset (resetDomainRunCaches $context))
           ($initialEvaluations (initialEvaluationCount $context))
          )
-     (runMosesCounted $maxGen $maxScore $metaPop $nExpansion $nDeme $context $optimize
+     (runMosesCounted $maxGen $maxScore $metaPop $nExpansion $nDeme (prepareScoringContext $context) $optimize
                       () $initialEvaluations)))
 
 (= (runMosesCounted $maxGen $maxScore $metaPop $nExpansion $nDeme $context $optimize $visits $cumulativeEvaluations)

@@ -124,11 +124,14 @@
            (mkCEvalError "InvalidInstance")))
       ($bad (mkCEvalError "InvalidInstance")))))
 
-;; Continuous and action instances decode directly from their representation.
-;; The discrete tree cache can outlive a representation or be cleared between stages.
+;; Use the scorer's feature order. Prepared tables omit the target column.
+;; Action knobs remain available after the optimizer clears the tree cache.
 (= (getCandidate $rep $id $inst $context)
    (case $context
-     (((mkContinCtx $table $loss $coefficient) (getCandidate $rep $inst))
+     (((mkContinCtx $table $loss $coefficient)
+       (case (continInputLabels $table)
+         (((mkCEvalError $reason) (mkCEvalError $reason))
+          ($labels (cleanContinTree (getCandidate $rep $inst) $labels)))))
       ((mkActionScoreContext $ratio $trials) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))
       ((mkActionCtx $trials $ratio $target) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))
       ((mkActionCtx $trials) (cleanActionTree (getCandidateHelper $inst (getRepTree $rep))))

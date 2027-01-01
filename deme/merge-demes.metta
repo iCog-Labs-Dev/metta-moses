@@ -132,7 +132,7 @@
        ($topInst (List.head $sInstList))
        ($topScore (getSInstScore $topInst))
        ($topPenScore (getPenScore $topScore))
-       ($botSc (- $topPenScore (usefulScoreRange (param complexityTemperature))))
+       ($botSc (worstUsefulScore $topPenScore))
        ($filteredSInstList (filterDemeByScore $sInstList (- $demeSize 1) $botSc)))
        $filteredSInstList))))
 
@@ -158,49 +158,50 @@
             ($candidateRaw (getScore $candidateScore))
             ($bestRaw (getScore $bestScore))
            )
-       (if (> $candidateRaw $bestRaw)
-           $candidate
-           (if (< $candidateRaw $bestRaw)
-               $best
-               (if (< (getComp $candidateScore) (getComp $bestScore))
-                   $candidate
-                   $best))))))
+       (if (betterScore $candidateRaw (getComp $candidateScore) $bestRaw (getComp $bestScore)) $candidate $best))))
 
-;; Converts the parts of a deme into a list of Exemplars by transforming each ScoredInstance into a scored tree.
-;; Params:
-;;   $rep: The representation of the deme.
-;;   (mkSInstSet ...): The scored instance set.
-;;   $demeId: The id of the deme.
-;;   $scoringContext: The input table (mkITable ...) or the action context (mkActionCtx ...).
-;; Return: (List (Exemplar $a)) - List of exemplars with scored trees.
-;; (: demeToTrees (-> Representation (InstanceSet $a) DemeId $scoringContext (List (Exemplar $a))))
-(= (demeToTrees $rep (mkSInstSet ()) $demeId $scoringContext) ())
-(= (demeToTrees $rep (mkSInstSet (cons $si $sil)) $demeId $scoringContext)
-(let*
-    (
-        ($cscore (getSInstScore $si))
-        ($inst (getInst $si))
-        ;; Keep the action layout for expansion. Score its reduced form.
-        ($tree (case $scoringContext
-                 (((mkActionCtx $n $ratio $target) (getCandidateHelper $inst (getRepTree $rep)))
-                  ($other (getCandidate $rep $demeId $inst $scoringContext)))))
-        ($bscore (case $scoringContext
-                    (((mkITable $rows $labels) (scoreTree $scoringContext $tree &bscoreCache))
-                     ;; Action arm: tagged (mkActionCtx ...) context, disjoint from
-                     ;; the boolean (mkITable ...) arm above.
-                     ((mkActionCtx $nTrials $complexityRatio $targetScore) (scoreActionTree (cleanActionTree $tree) $nTrials &actionScoreCache)))))
-        ($scoredTree (mkExemplar $tree $demeId $cscore $bscore))
-    )
+;; Check the raw score before reconstruction, as in MOSES deme_to_trees.
+;; $score -- Composite score assigned by the optimizer.
+;; $context -- Scoring context for this deme.
+;; Returns: False for nonfinite regression scores or scores at or below very_worst_score (float::lowest).
+(= (isMergeScoreValid $score $context)
+   (case $context
+     (((mkContinCtx $table $loss $coefficient)
+       (let $raw (getScore $score)
+         (if (isFiniteNumber $raw) (> $raw -3.4028234663852886e38) False)))
+      ($other True))))
 
-    (cons $scoredTree (demeToTrees $rep (mkSInstSet $sil) $demeId $scoringContext))
-    )
-)
+;; Reconstruct candidates in score order and retain the composite scores attached by the optimizer.
+;; $rep -- Deme representation.
+;; $instances -- Scored instances in their original order.
+;; $demeId -- Identifier of the source deme.
+;; $scoringContext -- Boolean table, continuous regression context or action context.
+;; Returns: Exemplars with valid behavioral vectors in input order.
+(= (demeToTrees $rep (mkSInstSet $instances) $demeId $scoringContext)
+   (let $context (case $scoringContext
+                   (((mkActionCtx $trials) (mkActionCtx $trials 0 0))
+                    ($other (prepareScoringContext $scoringContext))))
+     (reverse
+       (foldl-atom $instances () $trees $si
+         (let $score (getSInstScore $si)
+           (if (isMergeScoreValid $score $context)
+               (let* (;; Keep the action layout for expansion. Score its reduced form.
+                      ($tree (if (isActionMerge $context)
+                                 (getCandidateHelper (getInst $si) (getRepTree $rep))
+                                 (getCandidate $rep $demeId (getInst $si) $context)))
+                      ($behavior
+                        (case $context
+                          (((mkContinCtx $table $loss $coefficient)
+                            (case (continBscore $tree $context)
+                              ((($total (mkBScore $rows)) (mkBScore $rows))
+                               ($error $error))))
+                           ((mkITable $columns $labels) (scoreTree $context $tree &bscoreCache))
+                           ((mkActionCtx $trials $ratio $target) (scoreActionTree (cleanActionTree $tree) $trials &actionScoreCache))))))
+                 (case $behavior
+                   (((mkCEvalError $reason) $trees)
+                    ($valid (cons (mkExemplar $tree $demeId $score $valid) $trees)))))
+               $trees))))))
 
-(= (demeToTrees $rep (mkSInstSet ()) $demeId (mkActionCtx $nTrials))
-   ())
-(= (demeToTrees $rep (mkSInstSet (cons $si $sil)) $demeId (mkActionCtx $nTrials))
-   (demeToTrees $rep (mkSInstSet (cons $si $sil)) $demeId
-      (mkActionCtx $nTrials 0 0)))
 ;; Filters a list of Exemplars, keeping only those not already in the metaPop (ordered set).
 ;; Params:
 ;;   (List (Exemplar $a)): List of exemplars to filter.
@@ -296,7 +297,7 @@
 ;; The hyperparameters come from &params.
 ;; Params:
 ;;   $demes: List of demes to process.
-;;   $scoringContext: (mkITable $columns $labels) for a Boolean run, (mkActionCtx ...) for an action run.
+;;   $scoringContext -- Boolean table, continuous regression context or action context.
 ;;   $metapop: Ordered set of existing exemplars.
 ;; Return: Updated and resized metapopulation.
 ;; (: mergeDemes (-> Expression $scoringContext (OS (Exemplar $a)) (OS (Exemplar $a))))
@@ -346,7 +347,8 @@
                    ()))
             ;; The all-time raw champion is tracked outside the selectable
             ;; archive, so normal resize semantics apply to every domain.
-            ($resizedMetapop (resizeMetapop $updatedMetaPop))
+            ;; Classic skips resizing when there are no new candidates.
+            ($resizedMetapop (if (== $retainedCandidates ()) $metapop (resizeMetapop $updatedMetaPop)))
             ($_ (if (param diagnostics)
                    (println! (Metapop size after resize:
                                (OS.length $resizedMetapop)))

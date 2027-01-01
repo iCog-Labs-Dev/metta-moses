@@ -26,7 +26,7 @@
 ;; $trits -- Trits in slice order.
 ;; Returns: True if every trit is Stop, Left or Right.
 (= (areContinTritsValid $trits)
-   (foldl-atom $trits True $acc $trit (and (once (is-member $trit (0 1 2))) $acc)))
+   (all (map-atom $trits $trit (once (is-member $trit (0 1 2))))))
 
 ;; Check the whole slice, including trits after Stop, then start at the mean.
 ;; $spec -- Continuous search parameters validated by the caller.

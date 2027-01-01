@@ -13,17 +13,16 @@
     (case $metaPop
         ((() (Error $metaPop "empty metapopulation"))
         ((cons $x ()) $x)
-        ($_ (let* (
-                    ($probs (map-atom $metaPop getExemplarPenScore))
-                    ($highestScore (List.max $probs))
-                    ;; get list of normalized ScoreT values
-                    ($normalizedProbs (normalizeProbs (INV_TEMP) $highestScore $probs))
-                    ;; ($pr (println! (NotNormalized: $probs)))
-                    ;; ($pr (println! (Normalized Probs: $normalizedProbs)))
-                    ($sum (List.sum $normalizedProbs))
-                    ;; ($pr (println! (HstScr: $highestScore Sum: $sum)))
-                  )
-                  (rouletteSelect $metaPop $normalizedProbs $sum) )))))
+        ;; Ignore NaN before taking the maximum or drawing from the weighted list.
+        ;; If every score is NaN, keep the first tied exemplar.
+        ($_ (let $valid (filter-atom $metaPop $e (not (isnan-math (eval (getExemplarPenScore $e)))))
+              (case $valid
+                ((() (car-atom $metaPop))
+                 (($only) $only)
+                 ($entries
+                  (let* (($scores (map-atom $entries getExemplarPenScore))
+                         ($weights (normalizeProbs (INV_TEMP) (List.max $scores) $scores)))
+                    (rouletteSelect $entries $weights (List.sum $weights)))))))))))
 
 ;; Visit accounting is kept outside Exemplar so public exemplar and runMoses
 ;; interfaces remain unchanged.  A revisit value of zero allows one expansion;
@@ -80,17 +79,11 @@
                          $_bestBscore)
               $best)
            )
-       (if (> $candidateRaw $bestRaw)
-           $candidate
-           (if (< $candidateRaw $bestRaw)
-               $best
-               (if (< $candidateComplexity $bestComplexity)
-                   $candidate
-                   $best))))))
+       (if (betterScore $candidateRaw $candidateComplexity $bestRaw $bestComplexity) $candidate $best))))
 
 ;; Normalize the scores into Boltzmann weights. An infinite score gets weight 0.
 ;; (: normalizeProbs (-> Number Number (List Number) (List Number)))
-(= (normalizeProbs $invTemp $best $xs) (map-atom $xs $x (if (isinf-math $x) 0 (exp (* (- $x $best) $invTemp)))))
+(= (normalizeProbs $invTemp $best $xs) (map-atom $xs $x (if (or (isnan-math $x) (isinf-math $x)) 0 (exp (* (- $x $best) $invTemp)))))
 
 ;; The main roulette select function
 ;;      $metaPop -- (OS (Exemplar $a)) -- list of exemplars

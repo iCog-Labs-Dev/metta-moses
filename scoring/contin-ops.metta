@@ -114,3 +114,46 @@
    (if (isContinNumber $value)
        (if (isFiniteNumber $value) (py-call (math.sin $value)) (py-call (builtins.float "nan")))
        $value))
+
+;; Check tree structure without evaluating inactive subtrees.
+;; $tree -- Continuous candidate tree.
+;; Returns: True if every node has a valid child list.
+(= (isContinTreeWellFormed $tree)
+   (case $tree
+     (((mkTree (mkNode $op) $children)
+       (areContinChildrenWellFormed $children))
+      ($badTree False))))
+
+;; Check every child only when the operands form a list.
+;; $children -- Child trees to check.
+;; Returns: True for an empty list or a list of well-formed trees.
+(= (areContinChildrenWellFormed $children)
+   (if (== (get-metatype $children) Expression)
+       (all (List.map isContinTreeWellFormed $children))
+       False))
+
+;; Accept unique symbol and string labels outside the operator vocabulary.
+;; $labels -- Remaining input labels.
+;; $seen -- Labels already accepted.
+;; Returns: True if every label is valid and unique.
+(= (areContinLabelsValid $labels $seen)
+   (case $labels
+     (
+      (() True)
+      ((cons $label $rest)
+       (if (and (or (== (get-metatype $label) Symbol) (== (get-type $label) String))
+                (and (not (isContinOperator $label))
+                     (not (List.contains $label $seen))))
+           (areContinLabelsValid $rest (cons $label $seen)) False))
+      ($badLabels False))))
+
+;; A raw table ends with the target. A prepared table already separates it.
+(= (continInputLabels $data)
+   (case $data
+     (((mkContinData (mkITable $columns $labels) $targets $rows) $labels)
+      ((mkITable $columns $labels)
+       (if (and (isExpression $labels) (!= $labels ()))
+           (List.takeN (- (size-atom $labels) 1) $labels)
+           (mkCEvalError "InvalidTable")))
+      ((mkCEvalError $reason) $data)
+      ($bad (mkCEvalError "InvalidTable")))))
