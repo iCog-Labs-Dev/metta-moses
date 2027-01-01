@@ -33,6 +33,10 @@
 !(add-atom &params (maxGen   50))
 !(add-atom &params (nDeme    1))
 
+;; Optional initial candidate tree. Empty () preserves the domain's
+;; existing default exemplar.
+!(add-atom &params (exemplar ()))
+
 ;; ---- Input table (boolean CSV path) ----
 ;; inputFile: filesystem path to a CSV with boolean-valued columns. When
 ;;   non-empty, (moses) loads the table from this file instead of

@@ -180,6 +180,10 @@
 ;; the production entry point, before the shared expansion lifecycle uses it.
 !(import! &self deme/expand-deme)
 
+;; ---- Optional exemplar seed validation ----
+;; Validator dependencies are loaded before demo-problems.metta.
+!(import! &self moses/exemplar-seed)
+
 ;; ---- Top-level entry point: defines (moses), (optimizerFor ...) ----
 !(import! &self moses/demo-problems)
 

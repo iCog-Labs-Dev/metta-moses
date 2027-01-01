@@ -209,7 +209,13 @@
                ($nTrials  (param nTrials))
                ($cpxPen   (param complexityRatio))
                ($ctx      (mkActionCtx $nTrials $cpxPen (antBestScore $nTrials)))
-               ($tree     (ant-exemplar))
+
+               ($exemplarParam (param exemplar))
+               ($tree
+                      (if (== $exemplarParam ())
+                          (ant-exemplar)
+                          (buildActionExemplar $exemplarParam)))
+
                ($seedCscore (getActionCscore $tree (mkActionCtx $nTrials) $cpxPen &actionScoreCache))
                ($seedBscore (scoreActionTree $tree $nTrials &actionScoreCache))
                ($metaPop  ((mkExemplar $tree (mkDemeId "1") $seedCscore $seedBscore))))
@@ -230,12 +236,24 @@
                ($bestPossibleScore (if (== (get-type $bsParam) Number)
                                         $bsParam
                                         (getBestPossibleScore)))
+
+               ($exemplarParam (param exemplar))
                ($metaPop
-                  ((mkExemplar (mkTree (mkNode true) ())
-                               (mkDemeId "1")
-                               (mkCscore $worstScore 0 $cpxPen 0 $worstScore)
-                               ($ctor $worstB))))
-              )
+                  (if (== $exemplarParam ())
+                     ;; Preserve the original default Boolean seed exactly.
+                     ((mkExemplar
+                              (mkTree (mkNode true) ())
+                              (mkDemeId "1")
+                              (mkCscore $worstScore 0 $cpxPen 0 $worstScore)
+                              ($ctor $worstB)))
+                     ;; Explicit Boolean seed.
+                     (let* (
+                           ($tree (buildBooleanExemplar $exemplarParam $itable))
+                           ($bs (scoreTree $itable $tree &subtreeCache))
+                           ($cscore (getCscore $tree $cpxPen $bs))
+                           )
+                        ((mkExemplar $tree (mkDemeId "1") $cscore $bs)))))
+                           )
           ((False (param fsAlgo) $truthTableBScore $itable)
            $metaPop
            $bestPossibleScore))))))
@@ -269,9 +287,21 @@
                    (if (== (get-type $bsV) Number) $bsV (pow-math 10 308)))))
           ($ctx (mkActionCtx $nTrials $cpxPen $bestPossibleScore))
           ($worst (* -1.0 $nTrials))
-          ($metaPop ((mkExemplar (mkTree (mkNode and_seq) ()) (mkDemeId "1") (mkCscore $worst 0 $cpxPen 0 $worst) (mkBScore (List.repeat $nTrials -1.0)))))
+
+          ($exemplarParam (param exemplar))
+          ($metaPop
+                  (if (== $exemplarParam ())
+                        ;; Preserve the original default action seed exactly.
+                        ((mkExemplar (mkTree (mkNode and_seq) ()) (mkDemeId "1") (mkCscore $worst 0 $cpxPen 0 $worst) (mkBScore (List.repeat $nTrials -1.0))))
+                        ;; Explicit action seed.
+                        (let* (
+                              ($tree (buildActionExemplar $exemplarParam))
+                              ($seedCscore (getActionCscore $tree (mkActionCtx $nTrials) $cpxPen &actionScoreCache))
+                              ($seedBscore (scoreActionTree $tree $nTrials &actionScoreCache))
+                              )
+                           ((mkExemplar $tree (mkDemeId "1") $seedCscore $seedBscore)))))
          )
-     ($ctx $metaPop $bestPossibleScore)))
+         ($ctx $metaPop $bestPossibleScore)))
 
 ;; Single run entry point for every domain family. $problemContext is a
 ;; zero-argument function (problemContext or actionContext) that returns
